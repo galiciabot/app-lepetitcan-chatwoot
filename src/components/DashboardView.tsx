@@ -1,5 +1,6 @@
 import React from "react";
 import { Appointment, ChatThread } from "../types";
+import { getMadridDateString } from "../utils/datetime";
 
 interface DashboardViewProps {
   onNavigate: (viewId: string) => void;
@@ -22,6 +23,8 @@ export function DashboardView({
 }: DashboardViewProps) {
   // We can filter specific appointments/chats for the dashboard display
   const activeChats = chatThreads.filter((c) => !c.resolved).slice(0, 2);
+  const todayStr = getMadridDateString();
+  const todayAppointments = appointments.filter((appt) => appt.date === todayStr);
 
   return (
     <div className="w-full">
@@ -65,7 +68,7 @@ export function DashboardView({
           </div>
 
           <div className="space-y-3">
-            {appointments.slice(0, 3).map((appt) => (
+            {todayAppointments.map((appt) => (
               <div
                 key={appt.id}
                 onClick={() => {
@@ -128,6 +131,11 @@ export function DashboardView({
                 </span>
               </div>
             ))}
+            {todayAppointments.length === 0 && (
+              <div className="bg-white/40 border border-dashed border-outline-variant/60 rounded-2xl p-6 text-center">
+                <p className="font-sans text-xs text-on-surface-variant">No hay citas para hoy.</p>
+              </div>
+            )}
           </div>
         </section>
 

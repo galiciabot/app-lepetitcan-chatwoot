@@ -25,6 +25,7 @@ import { SecurityLopdView } from "./components/SecurityLopdView";
 import { auth, googleSignIn, logoutGoogle, initAuth } from "./firebase";
 import * as odooService from "./services/odooService";
 import * as chatwootService from "./services/chatwootService";
+import { getMadridDateString } from "./utils/datetime";
 
 // Initial High-Fidelity Data for database seeding
 const INITIAL_DEMO_APPOINTMENTS: Appointment[] = [
@@ -2029,7 +2030,7 @@ export default function App() {
       return updated;
     });
     try {
-      const dateStr = appointment.date || new Date().toISOString().slice(0, 10);
+      const dateStr = appointment.date || getMadridDateString();
       const timeStr = appointment.rawTime || appointment.time || "09:00";
       const start = `${dateStr} ${timeStr}`;
       const duracionTotalMin = appointment.duracionTotalMin || 90;
@@ -2099,7 +2100,7 @@ export default function App() {
 
   const buildAppointmentPayload = (appt: Appointment) => {
     const numOrFalse = (s?: string): number | false => (/^\d+$/.test(s || "") ? Number(s) : false);
-    const dateStr = appt.date || new Date().toISOString().slice(0, 10);
+    const dateStr = appt.date || getMadridDateString();
     const timeStr = appt.rawTime || appt.time || "09:00";
     const duracionMin = appt.duracionTotalMin || 90;
     const [hh, mm] = timeStr.split(":");
@@ -2270,8 +2271,8 @@ export default function App() {
   const handleNewAppointmentSuccess = async (draft: AppointmentDraft) => {
     const generatedId = `a_${Date.now()}`;
     const now = new Date();
-    const startStr = `${now.toISOString().slice(0, 10)}T17:30:00`;
-    const endStr = `${now.toISOString().slice(0, 10)}T19:00:00`;
+    const startStr = `${getMadridDateString(now)}T17:30:00`;
+    const endStr = `${getMadridDateString(now)}T19:00:00`;
 
     const newApp: Appointment = {
       id: generatedId,
@@ -2284,7 +2285,7 @@ export default function App() {
       period: "PM",
       time: "17:30",
       rawTime: "17:30",
-      date: now.toISOString().slice(0, 10),
+      date: getMadridDateString(now),
     };
 
     setAppointments((prev) => {

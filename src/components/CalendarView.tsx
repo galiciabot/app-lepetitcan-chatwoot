@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Appointment, Owner, Trabajador, Bloqueo } from "../types";
+import { getMadridTodayParts } from "../utils/datetime";
 
 interface CalendarViewProps {
   appointments: Appointment[];
@@ -41,8 +42,14 @@ export function CalendarView({
   onDeleteAppointment,
   onMoveAppointment,
 }: CalendarViewProps) {
-  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
-  const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => new Date());
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    const p = getMadridTodayParts();
+    return new Date(p.year, p.month - 1, p.day);
+  });
+  const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => {
+    const p = getMadridTodayParts();
+    return new Date(p.year, p.month - 1, p.day);
+  });
   const [viewType, setViewType] = useState<"Dia" | "Semana" | "Mes">("Dia");
   const [workerFilter, setWorkerFilter] = useState<string>("all");
   const [moveAppt, setMoveAppt] = useState<Appointment | null>(null);
@@ -51,7 +58,10 @@ export function CalendarView({
     hora: "09:00",
     trabajadorId: "",
   });
-  const today = new Date();
+  const today = (() => {
+    const p = getMadridTodayParts();
+    return new Date(p.year, p.month - 1, p.day);
+  })();
 
   const workerList = useMemo(() => {
     const map = new Map<string, string>();
