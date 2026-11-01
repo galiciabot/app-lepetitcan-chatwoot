@@ -175,6 +175,33 @@ export interface ChatMessageAttachment {
   thumbUrl?: string;
 }
 
+export interface WhatsappTemplateComponent {
+  type?: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | string;
+  format?: string;
+  text?: string;
+  example?: Record<string, unknown>;
+  buttons?: WhatsappTemplateButton[];
+}
+
+export interface WhatsappTemplateButton {
+  type?: string;
+  text?: string;
+  url?: string;
+  phone_number?: string;
+  example?: string | string[];
+}
+
+export interface WhatsappTemplate {
+  id: string;
+  name: string;
+  category: string;
+  language: string;
+  status: string;
+  namespace?: string | null;
+  components: WhatsappTemplateComponent[];
+  rejectedReason?: string | null;
+}
+
 export interface ChatThread {
   id: string;
   contactName?: string;

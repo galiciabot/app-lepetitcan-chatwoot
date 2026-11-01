@@ -1,4 +1,10 @@
-import { ChatThread, ChatMessage, ConversationStatus, ConversationPriority } from "../types";
+import {
+  ChatThread,
+  ChatMessage,
+  ConversationStatus,
+  ConversationPriority,
+  WhatsappTemplate,
+} from "../types";
 
 export interface ChatwootConfig {
   inboxWebhookUrl: string;
@@ -10,6 +16,12 @@ export interface ChatwootConfig {
   priorityWebhookUrl: string;
   deleteWebhookUrl: string;
   cannedResponsesWebhookUrl: string;
+  cannedCreateWebhookUrl: string;
+  cannedUpdateWebhookUrl: string;
+  cannedDeleteWebhookUrl: string;
+  whatsappTemplatesWebhookUrl: string;
+  sendTemplateWebhookUrl: string;
+  whatsappInboxId: string;
   appSecret: string;
 }
 
@@ -27,6 +39,12 @@ function defaultConfig(): ChatwootConfig {
     priorityWebhookUrl: BASE + "/conversation-priority",
     deleteWebhookUrl: BASE + "/conversation-delete",
     cannedResponsesWebhookUrl: BASE + "/canned-responses",
+    cannedCreateWebhookUrl: BASE + "/canned-response-create",
+    cannedUpdateWebhookUrl: BASE + "/canned-response-update",
+    cannedDeleteWebhookUrl: BASE + "/canned-response-delete",
+    whatsappTemplatesWebhookUrl: BASE + "/get-whatsapp-templates",
+    sendTemplateWebhookUrl: BASE + "/send-template-message",
+    whatsappInboxId: "134625",
     appSecret: APP_SECRET,
   };
 }
@@ -262,6 +280,109 @@ export async function listCannedResponses(): Promise<CannedResponse[]> {
   } catch (err) {
     console.warn("[chatwootService] Error fetching canned responses:", err);
     return [];
+  }
+}
+
+export async function createCannedResponse(
+  shortCode: string,
+  content: string
+): Promise<CannedResponse> {
+  const config = getConfig();
+  const res = await fetch(config.cannedCreateWebhookUrl, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ short_code: shortCode, content }),
+  });
+  if (!res.ok) throw new Error(`Create canned response failed: ${res.status} ${res.statusText}`);
+  const data = await res.json();
+  return {
+    id: String(data?.id ?? ""),
+    shortCode: data?.short_code ?? shortCode,
+    content: data?.content ?? content,
+  };
+}
+
+export async function updateCannedResponse(
+  id: string,
+  shortCode: string,
+  content: string
+): Promise<CannedResponse> {
+  const config = getConfig();
+  const res = await fetch(config.cannedUpdateWebhookUrl, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ id, short_code: shortCode, content }),
+  });
+  if (!res.ok) throw new Error(`Update canned response failed: ${res.status} ${res.statusText}`);
+  const data = await res.json();
+  return {
+    id: String(data?.id ?? id),
+    shortCode: data?.short_code ?? shortCode,
+    content: data?.content ?? content,
+  };
+}
+
+export async function deleteCannedResponse(id: string): Promise<void> {
+  const config = getConfig();
+  const res = await fetch(config.cannedDeleteWebhookUrl, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ id }),
+  });
+  if (!res.ok) throw new Error(`Delete canned response failed: ${res.status} ${res.statusText}`);
+}
+
+export async function listWhatsappTemplates(): Promise<WhatsappTemplate[]> {
+  const config = getConfig();
+  try {
+    const res = await fetch(config.whatsappTemplatesWebhookUrl, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({ inbox_id: config.whatsappInboxId }),
+    });
+    if (!res.ok) {
+      console.warn("[chatwootService] WhatsApp templates fetch failed:", res.status);
+      return [];
+    }
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data as WhatsappTemplate[];
+  } catch (err) {
+    console.warn("[chatwootService] Error fetching WhatsApp templates:", err);
+    return [];
+  }
+}
+
+export interface TemplateMessagePayload {
+  name: string;
+  category: string;
+  language: string;
+  content: string;
+  processedParams: Record<string, unknown>;
+}
+
+export async function sendTemplateMessage(
+  conversationId: string,
+  payload: TemplateMessagePayload
+): Promise<void> {
+  const config = getConfig();
+  const res = await fetch(config.sendTemplateWebhookUrl, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({
+      conversation_id: conversationId,
+      name: payload.name,
+      category: payload.category,
+      language: payload.language,
+      content: payload.content,
+      processed_params: payload.processedParams,
+    }),
+  });
+  if (!res.ok) throw new Error(`Send template message failed: ${res.status} ${res.statusText}`);
+  const data = await res.json().catch(() => null);
+  if (data && data.status === "failed") {
+    const reason = data.content_attributes && data.content_attributes.external_error;
+    throw new Error(reason || "Chatwoot no pudo enviar la plantilla.");
   }
 }
 

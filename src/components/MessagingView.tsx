@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ChatThread, ChatMessage, ConversationStatus, ConversationPriority } from "../types";
+import { ChatThread, ChatMessage, ConversationStatus, ConversationPriority, WhatsappTemplate, WhatsappTemplateComponent } from "../types";
 import * as chatwootService from "../services/chatwootService";
 
 const CHANNEL_COLORS: Record<string, string> = {
@@ -51,6 +51,132 @@ function channelKey(channel: string): keyof typeof CHANNEL_COLORS {
   if (lower === "gmail") return "Gmail";
   return "Web";
 }
+
+function extractPlaceholders(text: string): string[] {
+  const out: string[] = [];
+  const re = /\{\{(\d+)\}\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text || "")) !== null) {
+    if (!out.includes(m[1])) out.push(m[1]);
+  }
+  return out;
+}
+
+function templateBody(t: WhatsappTemplate): string {
+  const c = t.components.find((c) => (c.type || "").toUpperCase() === "BODY");
+  return (c && c.text) || "";
+}
+
+function templateHeader(t: WhatsappTemplate): WhatsappTemplateComponent | undefined {
+  return t.components.find((c) => (c.type || "").toUpperCase() === "HEADER");
+}
+
+function templateButtons(t: WhatsappTemplate) {
+  const c = t.components.find((c) => (c.type || "").toUpperCase() === "BUTTONS" || (c.type || "").toUpperCase() === "BUTTON");
+  return (c && c.buttons) || [];
+}
+
+interface TemplateVar {
+  key: string;
+  label: string;
+  kind: "body" | "header" | "media" | "button";
+  index?: number;
+}
+
+function collectTemplateVars(t: WhatsappTemplate): TemplateVar[] {
+  const vars: TemplateVar[] = [];
+  extractPlaceholders(templateBody(t)).forEach((n) =>
+    vars.push({ key: n, label: `Variable ${n} del mensaje`, kind: "body" })
+  );
+  const header = templateHeader(t);
+  if (header) {
+    const fmt = (header.format || "").toUpperCase();
+    if (fmt === "TEXT") {
+      extractPlaceholders(header.text || "").forEach((n) =>
+        vars.push({ key: `h_${n}`, label: `Título ${n}`, kind: "header" })
+      );
+    } else if (["IMAGE", "VIDEO", "DOCUMENT"].includes(fmt)) {
+      vars.push({ key: "media_url", label: "URL del archivo de cabecera", kind: "media" });
+    }
+  }
+  templateButtons(t).forEach((b, i) => {
+    const bt = (b.type || "").toUpperCase();
+    if (bt === "COPY_CODE") {
+      vars.push({ key: `btn_${i}`, label: "Código del botón", kind: "button", index: i });
+    } else if (bt === "URL" && b.url && /\{\{/.test(b.url)) {
+      vars.push({ key: `btn_${i}`, label: "Parámetro del botón", kind: "button", index: i });
+    }
+  });
+  return vars;
+}
+
+function renderTemplateContent(t: WhatsappTemplate, values: Record<string, string>): string {
+  return templateBody(t).replace(/\{\{(\d+)\}\}/g, (_, n) =>
+    values[n] !== undefined ? values[n] : `{{${n}}}`
+  );
+}
+
+function buildProcessedParams(t: WhatsappTemplate, values: Record<string, string>): Record<string, unknown> {
+  const pp: Record<string, unknown> = {};
+
+  const bodyVars = extractPlaceholders(templateBody(t));
+  if (bodyVars.length) {
+    const body: Record<string, string> = {};
+    bodyVars.forEach((n) => {
+      body[n] = values[n] || "";
+    });
+    pp.body = body;
+  }
+
+  const header = templateHeader(t);
+  if (header) {
+    const fmt = (header.format || "").toUpperCase();
+    if (fmt === "TEXT") {
+      const hv = extractPlaceholders(header.text || "");
+      if (hv.length) {
+        const h: Record<string, string> = {};
+        hv.forEach((n) => {
+          h[n] = values[`h_${n}`] || "";
+        });
+        pp.header = h;
+      }
+    } else if (["IMAGE", "VIDEO", "DOCUMENT"].includes(fmt)) {
+      const url = values.media_url;
+      if (url) pp.header = { media_url: url, media_type: fmt.toLowerCase() };
+    }
+  }
+
+  const btnParams: { type: string; parameter: string }[] = [];
+  templateButtons(t).forEach((b, i) => {
+    const bt = (b.type || "").toUpperCase();
+    if (bt === "COPY_CODE") {
+      btnParams.push({ type: "copy_code", parameter: values[`btn_${i}`] || "" });
+    } else if (bt === "URL" && b.url && /\{\{/.test(b.url)) {
+      btnParams.push({ type: "url", parameter: values[`btn_${i}`] || "" });
+    }
+  });
+  if (btnParams.length) pp.buttons = btnParams;
+
+  return pp;
+}
+
+const TEMPLATE_STATUS_LABELS: Record<string, string> = {
+  APPROVED: "Aprobada",
+  PENDING: "Pendiente",
+  REJECTED: "Rechazada",
+  PAUSED: "Pausada",
+  DISABLED: "Deshabilitada",
+  IN_APPEAL: "En apelación",
+};
+
+const TEMPLATE_STATUS_STYLES: Record<string, string> = {
+  APPROVED: "bg-green-100 text-green-700",
+  PENDING: "bg-amber-100 text-amber-700",
+  REJECTED: "bg-red-100 text-red-700",
+  PAUSED: "bg-stone-200 text-stone-600",
+  DISABLED: "bg-stone-200 text-stone-600",
+  IN_APPEAL: "bg-blue-100 text-blue-700",
+};
 
 function ContactAvatar({
   name,
@@ -119,10 +245,26 @@ export function MessagingView({
   const [replyingTo, setReplyingTo] = useState<{ id: string; text: string } | null>(null);
   const [confirmMessageDeleteId, setConfirmMessageDeleteId] = useState<string | null>(null);
 
+  const [showCannedPicker, setShowCannedPicker] = useState<boolean>(false);
+  const [showTemplatesConfig, setShowTemplatesConfig] = useState<boolean>(false);
+  const [configTab, setConfigTab] = useState<"canned" | "whatsapp">("canned");
+  const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsappTemplate[]>([]);
+  const [templatesLoaded, setTemplatesLoaded] = useState<boolean>(false);
+  const [showTemplatePicker, setShowTemplatePicker] = useState<boolean>(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<WhatsappTemplate | null>(null);
+  const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
+  const [isSendingTemplate, setIsSendingTemplate] = useState<boolean>(false);
+  const [templateError, setTemplateError] = useState<string>("");
+  const [cannedForm, setCannedForm] = useState<{ mode: "create" | "edit"; id?: string; shortCode: string; content: string } | null>(null);
+  const [cannedBusy, setCannedBusy] = useState<boolean>(false);
+  const [cannedError, setCannedError] = useState<string>("");
+  const [confirmCannedDeleteId, setConfirmCannedDeleteId] = useState<string | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cannedPickerRef = useRef<HTMLDivElement>(null);
   const activeChatIdRef = useRef<string | null>(activeChatId);
   activeChatIdRef.current = activeChatId;
 
@@ -150,6 +292,18 @@ export function MessagingView({
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, [showFilters]);
+
+  // Close canned responses picker on outside click
+  useEffect(() => {
+    if (!showCannedPicker) return;
+    const onDoc = (e: MouseEvent) => {
+      if (cannedPickerRef.current && !cannedPickerRef.current.contains(e.target as Node)) {
+        setShowCannedPicker(false);
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [showCannedPicker]);
 
   // Load canned responses once on mount
   useEffect(() => {
@@ -498,6 +652,109 @@ export function MessagingView({
     setCustomSnooze("");
   };
 
+  const refreshCanned = async () => {
+    const items = await chatwootService.listCannedResponses();
+    setCannedResponses(items);
+  };
+
+  const loadTemplates = async () => {
+    const items = await chatwootService.listWhatsappTemplates();
+    setWhatsappTemplates(items);
+    setTemplatesLoaded(true);
+  };
+
+  const openConfig = (tab: "canned" | "whatsapp" = "canned") => {
+    setConfigTab(tab);
+    setShowTemplatesConfig(true);
+    if (tab === "whatsapp" && !templatesLoaded) loadTemplates();
+  };
+
+  const openCannedCreate = () => {
+    setCannedForm({ mode: "create", shortCode: "", content: "" });
+    setCannedError("");
+  };
+
+  const openCannedEdit = (c: chatwootService.CannedResponse) => {
+    setCannedForm({ mode: "edit", id: c.id, shortCode: c.shortCode, content: c.content });
+    setCannedError("");
+  };
+
+  const submitCanned = async () => {
+    if (!cannedForm || cannedBusy) return;
+    const sc = cannedForm.shortCode.trim();
+    const content = cannedForm.content.trim();
+    if (!sc || !content) {
+      setCannedError("Indica el código y el contenido.");
+      return;
+    }
+    setCannedBusy(true);
+    setCannedError("");
+    try {
+      if (cannedForm.mode === "create") {
+        await chatwootService.createCannedResponse(sc, content);
+      } else if (cannedForm.id) {
+        await chatwootService.updateCannedResponse(cannedForm.id, sc, content);
+      }
+      await refreshCanned();
+      setCannedForm(null);
+    } catch (err) {
+      setCannedError(err instanceof Error ? err.message : "No se pudo guardar.");
+    } finally {
+      setCannedBusy(false);
+    }
+  };
+
+  const handleDeleteCanned = async (id: string) => {
+    if (confirmCannedDeleteId !== id) {
+      setConfirmCannedDeleteId(id);
+      window.setTimeout(() => setConfirmCannedDeleteId((cur) => (cur === id ? null : cur)), 4000);
+      return;
+    }
+    try {
+      await chatwootService.deleteCannedResponse(id);
+      await refreshCanned();
+      setConfirmCannedDeleteId(null);
+    } catch (err) {
+      console.error("[MessagingView] Error deleting canned response:", err);
+      setConfirmCannedDeleteId(null);
+    }
+  };
+
+  const openTemplateSend = (t: WhatsappTemplate) => {
+    setSelectedTemplate(t);
+    setTemplateValues({});
+    setTemplateError("");
+  };
+
+  const submitTemplate = async () => {
+    if (!selectedTemplate || !activeThread || isSendingTemplate) return;
+    const values = templateValues;
+    const content = renderTemplateContent(selectedTemplate, values);
+    const processedParams = buildProcessedParams(selectedTemplate, values);
+    setIsSendingTemplate(true);
+    setTemplateError("");
+    try {
+      await chatwootService.sendTemplateMessage(activeThread.id, {
+        name: selectedTemplate.name,
+        category: selectedTemplate.category,
+        language: selectedTemplate.language,
+        content,
+        processedParams,
+      });
+      const fetched = await chatwootService.listMessages(activeThread.id);
+      onUpdateThreads((prev) =>
+        prev.map((t) => (t.id === activeThread.id ? { ...t, messages: fetched } : t))
+      );
+      setShowTemplatePicker(false);
+      setSelectedTemplate(null);
+      setTemplateValues({});
+    } catch (err) {
+      setTemplateError(err instanceof Error ? err.message : "No se pudo enviar la plantilla.");
+    } finally {
+      setIsSendingTemplate(false);
+    }
+  };
+
   return (
     <div className="h-[calc(100vh-160px)] max-w-container-max mx-auto flex overflow-hidden rounded-[2.5rem] border border-[#cf9681]/25 bg-stone-50 shadow-sm relative">
       {/* Conversation sidebar / inbox */}
@@ -517,13 +774,22 @@ export function MessagingView({
             </div>
           </div>
 
-          <button
-            onClick={() => setShowSearch(!showSearch)}
-            className="p-1 px-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 rounded-full transition-colors cursor-pointer"
-            title="Buscar conversaciones"
-          >
-            <span className="material-symbols-outlined text-lg">search</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => openConfig("canned")}
+              className="p-1 px-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 rounded-full transition-colors cursor-pointer"
+              title="Configurar plantillas"
+            >
+              <span className="material-symbols-outlined text-lg">settings</span>
+            </button>
+            <button
+              onClick={() => setShowSearch(!showSearch)}
+              className="p-1 px-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 rounded-full transition-colors cursor-pointer"
+              title="Buscar conversaciones"
+            >
+              <span className="material-symbols-outlined text-lg">search</span>
+            </button>
+          </div>
         </header>
 
         {showSearch && (
@@ -1068,20 +1334,6 @@ export function MessagingView({
 
             <div className="p-4 bg-[#fbf9f6] border-t border-[#cf9681]/15">
               <div className="max-w-3xl mx-auto">
-                {cannedResponses.length > 0 && (
-                  <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
-                    {cannedResponses.map((c) => (
-                      <button
-                        key={c.id}
-                        onClick={() => insertCanned(c.content)}
-                        title={c.shortCode}
-                        className="shrink-0 px-3 py-1.5 rounded-full bg-white border border-stone-200 text-[11px] font-semibold text-stone-600 hover:border-[#cf9681] hover:text-[#cf9681] transition-colors cursor-pointer"
-                      >
-                        {c.shortCode}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 {replyingTo && (
                   <div className="mb-2 flex items-center gap-2 bg-[#cf9681]/5 border border-[#cf9681]/30 text-stone-700 rounded-xl px-3 py-2">
                     <span className="material-symbols-outlined text-[16px] text-[#cf9681]">reply</span>
@@ -1101,9 +1353,19 @@ export function MessagingView({
                 {activeThread.canReply === false && (
                   <div className="mb-2 flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-3 py-2">
                     <span className="material-symbols-outlined text-base">schedule</span>
-                    <p className="text-[11px] leading-snug">
-                      Fuera de la ventana de 24 h de {activeThread.channel}. Es posible que el mensaje no se entregue a menos que utilices una plantilla.
+                    <p className="text-[11px] leading-snug flex-1">
+                      Fuera de la ventana de 24 h de {activeThread.channel}. El texto libre no se entregará; usa una plantilla de Meta para responder.
                     </p>
+                    <button
+                      onClick={() => {
+                        setShowTemplatePicker(true);
+                        if (!templatesLoaded) loadTemplates();
+                      }}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600/90 text-white text-[10px] font-bold cursor-pointer hover:bg-amber-700 transition-colors flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[13px]">campaign</span>
+                      Usar plantilla
+                    </button>
                   </div>
                 )}
                 <input
@@ -1113,42 +1375,93 @@ export function MessagingView({
                   className="hidden"
                   accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx"
                 />
-                <div className="flex items-center gap-2 bg-white p-2 rounded-[32px] shadow-sm border border-stone-200">
-                  <button
-                    onClick={handleAttachClick}
-                    disabled={isSendingAttachment}
-                    className="w-10 h-10 flex-shrink-0 flex items-center justify-center text-stone-400 hover:text-[#cf9681] hover:bg-stone-50 rounded-full transition-colors cursor-pointer disabled:opacity-40"
-                    title="Adjuntar archivo"
-                  >
-                    <span className="material-symbols-outlined text-xl">
-                      {isSendingAttachment ? "hourglass_top" : "add_circle"}
-                    </span>
-                  </button>
-                  <input
-                    type="text"
-                    value={inputText}
-                    onChange={(e) => {
-                      setInputText(e.target.value);
-                      if (sendError) setSendError("");
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleSendMessage();
-                    }}
-                    className="w-full border-none focus:outline-none focus:ring-0 font-sans text-xs sm:text-sm text-stone-700 py-2 px-2 bg-transparent placeholder:text-stone-400"
-                    placeholder="Escribe tu respuesta aquí..."
-                  />
-                  <button
-                    onClick={handleSendMessage}
-                    disabled={!inputText.trim() || isSending}
-                    className={`w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-full transition-all active:scale-90 cursor-pointer ${
-                      inputText.trim() && !isSending
-                        ? "bg-[#cf9681] text-white shadow-md"
-                        : "bg-stone-100 text-stone-300"
-                    }`}
-                    title="Enviar respuesta"
-                  >
-                    <span className="material-symbols-outlined text-lg">send</span>
-                  </button>
+                <div className="relative bg-white p-2 rounded-[32px] shadow-sm border border-stone-200">
+                  {showCannedPicker && (
+                    <div
+                      ref={cannedPickerRef}
+                      className="absolute left-0 bottom-full mb-2 w-64 bg-white rounded-2xl border border-stone-200 shadow-xl z-50 p-2"
+                    >
+                      <div className="flex items-center justify-between px-1.5 py-1">
+                        <p className="text-[9px] font-black uppercase tracking-widest text-stone-400">Respuestas rápidas</p>
+                        <button
+                          onClick={() => {
+                            setShowCannedPicker(false);
+                            openConfig("canned");
+                          }}
+                          className="text-[#cf9681] hover:text-stone-700 flex items-center gap-0.5 text-[10px] font-bold cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[13px]">settings</span>
+                          Gestionar
+                        </button>
+                      </div>
+                      {cannedResponses.length === 0 ? (
+                        <p className="px-2 py-3 text-[11px] text-stone-400 text-center">
+                          No hay respuestas rápidas. Pulsa "Gestionar" para crear una.
+                        </p>
+                      ) : (
+                        <div className="max-h-56 overflow-y-auto space-y-0.5">
+                          {cannedResponses.map((c) => (
+                            <button
+                              key={c.id}
+                              onClick={() => {
+                                insertCanned(c.content);
+                                setShowCannedPicker(false);
+                              }}
+                              title={c.content}
+                              className="w-full text-left px-2 py-2 rounded-xl hover:bg-stone-50 cursor-pointer"
+                            >
+                              <span className="block font-sans text-[11px] font-bold text-stone-700">{c.shortCode}</span>
+                              <span className="block font-sans text-[10px] text-stone-400 truncate">{c.content}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setShowCannedPicker(!showCannedPicker)}
+                      className="w-10 h-10 flex-shrink-0 flex items-center justify-center text-stone-400 hover:text-[#cf9681] hover:bg-stone-50 rounded-full transition-colors cursor-pointer"
+                      title="Respuestas rápidas"
+                    >
+                      <span className="material-symbols-outlined text-xl">bolt</span>
+                    </button>
+                    <button
+                      onClick={handleAttachClick}
+                      disabled={isSendingAttachment}
+                      className="w-10 h-10 flex-shrink-0 flex items-center justify-center text-stone-400 hover:text-[#cf9681] hover:bg-stone-50 rounded-full transition-colors cursor-pointer disabled:opacity-40"
+                      title="Adjuntar archivo"
+                    >
+                      <span className="material-symbols-outlined text-xl">
+                        {isSendingAttachment ? "hourglass_top" : "add_circle"}
+                      </span>
+                    </button>
+                    <input
+                      type="text"
+                      value={inputText}
+                      onChange={(e) => {
+                        setInputText(e.target.value);
+                        if (sendError) setSendError("");
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleSendMessage();
+                      }}
+                      className="w-full border-none focus:outline-none focus:ring-0 font-sans text-xs sm:text-sm text-stone-700 py-2 px-2 bg-transparent placeholder:text-stone-400"
+                      placeholder="Escribe tu respuesta aquí..."
+                    />
+                    <button
+                      onClick={handleSendMessage}
+                      disabled={!inputText.trim() || isSending}
+                      className={`w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-full transition-all active:scale-90 cursor-pointer ${
+                        inputText.trim() && !isSending
+                          ? "bg-[#cf9681] text-white shadow-md"
+                          : "bg-stone-100 text-stone-300"
+                      }`}
+                      title="Enviar respuesta"
+                    >
+                      <span className="material-symbols-outlined text-lg">send</span>
+                    </button>
+                  </div>
                 </div>
                 {sendError && (
                   <p className="text-[11px] text-red-600 mt-2 px-2 text-left">{sendError}</p>
@@ -1166,6 +1479,277 @@ export function MessagingView({
           </div>
         )}
       </section>
+
+      {showTemplatesConfig && (
+        <div
+          className="absolute inset-0 z-[60] bg-black/40 flex items-center justify-center p-4"
+          onClick={() => setShowTemplatesConfig(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-stone-200">
+              <h2 className="font-serif text-base font-bold text-stone-800">Plantillas</h2>
+              <button
+                onClick={() => setShowTemplatesConfig(false)}
+                className="text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+
+            <div className="px-5 pt-3 flex gap-1 border-b border-stone-100">
+              <button
+                onClick={() => setConfigTab("canned")}
+                className={`px-3 py-1.5 rounded-full font-sans text-[11px] font-bold transition-all cursor-pointer ${
+                  configTab === "canned" ? "bg-stone-700 text-white" : "text-stone-500 hover:bg-stone-100"
+                }`}
+              >
+                Respuestas rápidas
+              </button>
+              <button
+                onClick={() => {
+                  setConfigTab("whatsapp");
+                  if (!templatesLoaded) loadTemplates();
+                }}
+                className={`px-3 py-1.5 rounded-full font-sans text-[11px] font-bold transition-all cursor-pointer ${
+                  configTab === "whatsapp" ? "bg-stone-700 text-white" : "text-stone-500 hover:bg-stone-100"
+                }`}
+              >
+                Plantillas de Meta
+              </button>
+            </div>
+
+            <div className="p-5 max-h-[60vh] overflow-y-auto">
+              {configTab === "canned" ? (
+                <>
+                  <div className="mb-4">
+                    {!cannedForm ? (
+                      <button
+                        onClick={openCannedCreate}
+                        className="w-full py-2 rounded-xl bg-[#cf9681] text-white text-xs font-bold cursor-pointer hover:bg-[#bf866f] transition-colors flex items-center justify-center gap-1"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">add</span>
+                        Nueva respuesta rápida
+                      </button>
+                    ) : (
+                      <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3">
+                        <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-2">
+                          {cannedForm.mode === "create" ? "Nueva respuesta" : "Editar respuesta"}
+                        </p>
+                        <label className="block mb-2">
+                          <span className="text-[10px] font-bold text-stone-500">Código (short_code)</span>
+                          <input
+                            value={cannedForm.shortCode}
+                            onChange={(e) => setCannedForm({ ...cannedForm, shortCode: e.target.value })}
+                            placeholder="ej: bienvenida"
+                            className="mt-1 w-full text-xs font-sans border border-stone-200 rounded-lg px-2 py-1.5 text-stone-700 focus:outline-none focus:border-[#cf9681]"
+                          />
+                        </label>
+                        <label className="block mb-2">
+                          <span className="text-[10px] font-bold text-stone-500">Contenido</span>
+                          <textarea
+                            value={cannedForm.content}
+                            onChange={(e) => setCannedForm({ ...cannedForm, content: e.target.value })}
+                            rows={3}
+                            placeholder="Texto del mensaje..."
+                            className="mt-1 w-full text-xs font-sans border border-stone-200 rounded-lg px-2 py-1.5 text-stone-700 focus:outline-none focus:border-[#cf9681] resize-y"
+                          />
+                        </label>
+                        {cannedError && <p className="text-[11px] text-red-600 mb-2">{cannedError}</p>}
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => setCannedForm(null)}
+                            className="px-3 py-1.5 text-[11px] font-bold text-stone-500 hover:bg-stone-100 rounded-lg cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            onClick={submitCanned}
+                            disabled={cannedBusy}
+                            className="px-3 py-1.5 text-[11px] font-bold bg-[#cf9681] text-white rounded-lg cursor-pointer hover:bg-[#bf866f] disabled:opacity-50"
+                          >
+                            {cannedBusy ? "Guardando…" : "Guardar"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {cannedResponses.length === 0 && !cannedForm ? (
+                    <p className="text-[11px] text-stone-400 text-center py-4">No hay respuestas rápidas todavía.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {cannedResponses.map((c) => (
+                        <div key={c.id} className="flex items-start gap-2 p-3 rounded-xl border border-stone-200 bg-white">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-bold text-stone-700">{c.shortCode}</p>
+                            <p className="text-[11px] text-stone-500 whitespace-pre-wrap break-words mt-0.5">{c.content}</p>
+                          </div>
+                          <button
+                            onClick={() => openCannedEdit(c)}
+                            className="w-7 h-7 rounded-lg bg-stone-100 text-stone-500 hover:text-stone-700 flex items-center justify-center cursor-pointer shrink-0"
+                            title="Editar"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">edit</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCanned(c.id)}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer shrink-0 ${
+                              confirmCannedDeleteId === c.id ? "bg-red-600 text-white" : "bg-stone-100 text-stone-500 hover:bg-red-100 hover:text-red-600"
+                            }`}
+                            title={confirmCannedDeleteId === c.id ? "¿Confirmar borrado?" : "Borrar"}
+                          >
+                            <span className="material-symbols-outlined text-[15px]">
+                              {confirmCannedDeleteId === c.id ? "warning" : "delete"}
+                            </span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-[11px] text-stone-500">Plantillas sincronizadas con Chatwoot.</p>
+                    <button
+                      onClick={loadTemplates}
+                      className="shrink-0 px-3 py-1.5 rounded-lg bg-stone-100 text-stone-600 text-[11px] font-bold cursor-pointer hover:bg-stone-200 flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">refresh</span>
+                      Actualizar
+                    </button>
+                  </div>
+                  <div className="mb-3 text-[10px] text-stone-400 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 leading-snug">
+                    La creación, edición y borrado de plantillas de Meta se realiza en{" "}
+                    <span className="font-semibold text-stone-600">WhatsApp Business Manager</span>. Aquí solo se
+                    listan las aprobadas para enviarlas tras la ventana de 24 h.
+                  </div>
+                  {whatsappTemplates.length === 0 ? (
+                    <p className="text-[11px] text-stone-400 text-center py-6">No hay plantillas de Meta aprobadas todavía.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {whatsappTemplates.map((t) => (
+                        <div key={t.id} className="p-3 rounded-xl border border-stone-200 bg-white">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-stone-700 truncate">{t.name}</p>
+                            <span className={`shrink-0 px-2 py-0.5 rounded text-[9px] font-bold ${TEMPLATE_STATUS_STYLES[t.status] || "bg-stone-100 text-stone-600"}`}>
+                              {TEMPLATE_STATUS_LABELS[t.status] || t.status}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-stone-400 mt-0.5">{t.category} • {t.language}</p>
+                          {templateBody(t) && <p className="text-[11px] text-stone-500 truncate mt-1">{templateBody(t)}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showTemplatePicker && (
+        <div
+          className="absolute inset-0 z-[60] bg-black/40 flex items-center justify-center p-4"
+          onClick={() => {
+            if (isSendingTemplate) return;
+            setShowTemplatePicker(false);
+            setSelectedTemplate(null);
+            setTemplateValues({});
+          }}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-stone-200">
+              <h2 className="font-serif text-base font-bold text-stone-800">
+                {selectedTemplate ? "Enviar plantilla" : "Plantillas de Meta"}
+              </h2>
+              <button
+                onClick={() => {
+                  setShowTemplatePicker(false);
+                  setSelectedTemplate(null);
+                  setTemplateValues({});
+                }}
+                disabled={isSendingTemplate}
+                className="text-stone-400 hover:text-stone-700 cursor-pointer disabled:opacity-40"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+
+            <div className="p-5 max-h-[70vh] overflow-y-auto">
+              {!selectedTemplate ? (
+                whatsappTemplates.length === 0 ? (
+                  <p className="text-center text-[11px] text-stone-400 py-8">
+                    No hay plantillas aprobadas. Gestiónalas desde WhatsApp Business Manager.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {whatsappTemplates.map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => openTemplateSend(t)}
+                        className="w-full text-left p-3 rounded-xl border border-stone-200 hover:border-[#cf9681] cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-stone-700 truncate">{t.name}</p>
+                          <span className={`shrink-0 px-2 py-0.5 rounded text-[9px] font-bold ${TEMPLATE_STATUS_STYLES[t.status] || "bg-stone-100 text-stone-600"}`}>
+                            {TEMPLATE_STATUS_LABELS[t.status] || t.status}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-stone-400 mt-0.5">{t.category} • {t.language}</p>
+                        {templateBody(t) && <p className="text-[11px] text-stone-500 truncate mt-1">{templateBody(t)}</p>}
+                      </button>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <>
+                  <p className="text-xs font-bold text-stone-700">{selectedTemplate.name}</p>
+                  <p className="text-[10px] text-stone-400 mb-3">{selectedTemplate.category} • {selectedTemplate.language}</p>
+
+                  {collectTemplateVars(selectedTemplate).length > 0 && (
+                    <p className="text-[10px] text-stone-500 mb-2 font-semibold">Completa las variables de la plantilla:</p>
+                  )}
+                  {collectTemplateVars(selectedTemplate).map((v) => (
+                    <label key={v.key} className="block mb-2">
+                      <span className="text-[10px] font-bold text-stone-500">{v.label}</span>
+                      <input
+                        value={templateValues[v.key] || ""}
+                        onChange={(e) => setTemplateValues({ ...templateValues, [v.key]: e.target.value })}
+                        className="mt-1 w-full text-xs font-sans border border-stone-200 rounded-lg px-2 py-1.5 text-stone-700 focus:outline-none focus:border-[#cf9681]"
+                      />
+                    </label>
+                  ))}
+
+                  <div className="mt-2 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2">
+                    <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1">Vista previa</p>
+                    <p className="text-[11px] text-stone-700 whitespace-pre-wrap">
+                      {renderTemplateContent(selectedTemplate, templateValues)}
+                    </p>
+                  </div>
+
+                  {templateError && <p className="text-[11px] text-red-600 mt-2">{templateError}</p>}
+
+                  <button
+                    onClick={submitTemplate}
+                    disabled={isSendingTemplate}
+                    className="mt-4 w-full py-2 rounded-xl bg-[#cf9681] text-white text-xs font-bold cursor-pointer hover:bg-[#bf866f] disabled:opacity-50 transition-colors"
+                  >
+                    {isSendingTemplate ? "Enviando…" : "Enviar plantilla"}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
