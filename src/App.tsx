@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { DesignTokens, ScreenList, AssetsList } from "./tokens";
-import { Appointment, ClientProfile, ChatThread, AppointmentDraft, UserSession, UserRole, Product, Owner, Pet, Trabajador, Configuracion, Bloqueo, OdooService, ServicioPayload } from "./types";
+import { Appointment, ClientProfile, ChatThread, AppointmentDraft, UserSession, UserRole, Product, Owner, Pet, Trabajador, Configuracion, Bloqueo, OdooService, ServicioPayload, Suplemento, SuplementoPayload } from "./types";
 
 // Import view components
 import { DashboardView } from "./components/DashboardView";
@@ -1633,6 +1633,13 @@ export default function App() {
         console.warn("[Odoo] Services load failed:", err);
       }
       try {
+        const sups = await odooService.getSuplementos();
+        console.log("[Odoo] Suplementos loaded:", sups?.length, "items");
+        if (sups?.length) setSuplementos(sups);
+      } catch (err) {
+        console.warn("[Odoo] Suplementos load failed:", err);
+      }
+      try {
         const workers = await odooService.getTrabajadores();
         console.log("[Odoo] Trabajadores loaded:", workers?.length, "items");
         if (workers?.length) {
@@ -1699,6 +1706,7 @@ export default function App() {
 
   const [serviceIdByCode, setServiceIdByCode] = useState<Record<string, string>>({});
   const [odooServicios, setOdooServicios] = useState<OdooService[]>([]);
+  const [suplementos, setSuplementos] = useState<Suplemento[]>([]);
   const [trabajadores, setTrabajadores] = useState<Trabajador[]>([]);
   const [configuracion, setConfiguracion] = useState<Configuracion | null>(null);
   const [bloqueos, setBloqueos] = useState<Bloqueo[]>([]);
@@ -1789,6 +1797,25 @@ export default function App() {
   const handleUpdateServicio = async (id: string, payload: ServicioPayload) => {
     await odooService.updateServicio(id, payload);
     await refreshServicios();
+  };
+
+  const refreshSuplementos = async () => {
+    try {
+      const sups = await odooService.getSuplementos();
+      setSuplementos(sups);
+    } catch (err) {
+      console.warn("[Odoo] refresh suplementos failed:", err);
+    }
+  };
+
+  const handleCreateSuplemento = async (payload: SuplementoPayload) => {
+    await odooService.createSuplemento(payload);
+    await refreshSuplementos();
+  };
+
+  const handleUpdateSuplemento = async (id: string, payload: SuplementoPayload) => {
+    await odooService.updateSuplemento(id, payload);
+    await refreshSuplementos();
   };
 
   const refreshBloqueos = async () => {
@@ -2058,6 +2085,7 @@ export default function App() {
         lpc_mascota_id: mascotaIdNum,
         lpc_estado: odooService.estadoLabelToKey(appointment.status),
         lpc_duracion_total_min: duracionTotalMin,
+        lpc_suplementos: appointment.suplementos?.length ? JSON.stringify(appointment.suplementos) : undefined,
         description: `Cliente: ${appointment.ownerName} | Tel: ${appointment.ownerPhone || ""} | Email: ${appointment.ownerEmail || ""}`,
       });
       return {
@@ -2118,6 +2146,7 @@ export default function App() {
       lpc_mascota_id: numOrFalse(appt.petId),
       lpc_estado: odooService.estadoLabelToKey(appt.status),
       lpc_duracion_total_min: duracionMin,
+      lpc_suplementos: appt.suplementos?.length ? JSON.stringify(appt.suplementos) : undefined,
     };
   };
 
@@ -2548,6 +2577,7 @@ export default function App() {
                 owners={owners}
                 services={services}
                 trabajadores={trabajadores}
+                suplementos={suplementos}
                 serviceIdByCode={serviceIdByCode}
                 onNavigateBack={() => setView("dashboard")}
                 onAppointmentCreated={handleBookingCreated}
@@ -2587,6 +2617,7 @@ export default function App() {
                 owners={owners}
                 services={services}
                 trabajadores={trabajadores}
+                suplementos={suplementos}
                 serviceIdByCode={serviceIdByCode}
                 onNavigateBack={() => setView("dashboard")}
                 onAppointmentCreated={handleBookingCreated}
@@ -2613,6 +2644,9 @@ export default function App() {
                   odooServicios={odooServicios}
                   onCreateServicio={handleCreateServicio}
                   onUpdateServicio={handleUpdateServicio}
+                  suplementos={suplementos}
+                  onCreateSuplemento={handleCreateSuplemento}
+                  onUpdateSuplemento={handleUpdateSuplemento}
                   onNavigateBack={() => setView("dashboard")}
                   userRole={session.role}
                 />

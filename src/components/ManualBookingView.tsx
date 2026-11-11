@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
-import { Owner, Pet, Service, Trabajador, Appointment, Disponibilidad } from "../types";
-import { getDisponibilidad, createContact, createPet } from "../services/odooService";
+import { Owner, Pet, Service, Trabajador, Appointment, Disponibilidad, Suplemento } from "../types";
+import { getDisponibilidad, createContact, createPet, calcularSuplementos } from "../services/odooService";
 import { SPANISH_DOG_BREEDS, BEHAVIOR_PRESETS } from "../constants/petOptions";
 
 const SIZES = ["Toy", "Pequeño", "Mediano", "Grande", "Gigante"];
@@ -9,6 +9,7 @@ interface ManualBookingViewProps {
   owners: Owner[];
   services: Service[];
   trabajadores: Trabajador[];
+  suplementos: Suplemento[];
   serviceIdByCode: Record<string, string>;
   onAppointmentCreated: (a: Appointment) => Promise<{ id: string; trabajadorId?: number } | null>;
   onNavigateBack: () => void;
@@ -39,6 +40,7 @@ export function ManualBookingView({
   owners,
   services,
   trabajadores,
+  suplementos,
   serviceIdByCode,
   onAppointmentCreated,
   onNavigateBack,
@@ -78,6 +80,10 @@ export function ManualBookingView({
   const [savingPet, setSavingPet] = useState(false);
   const [petFormError, setPetFormError] = useState<string | null>(null);
 
+  // Cargos extra seleccionados: { [suplementoId]: tramos }
+  const [suplementosSel, setSuplementosSel] = useState<Record<string, number>>({});
+  const activeSuplementos = (suplementos || []).filter((s) => s.activo !== false);
+
   const minDate = toIso(new Date());
   const maxDateObj = new Date();
   maxDateObj.setDate(maxDateObj.getDate() + 365);
@@ -86,6 +92,14 @@ export function ManualBookingView({
   const pets = selectedOwner?.pets || [];
   const selectedService = activeServices.find((s) => s.id === serviceId);
   const servicioIdNum = selectedService && serviceIdByCode ? Number(serviceIdByCode[selectedService.id]) : undefined;
+
+  const seleccionSups = activeSuplementos
+    .filter((s) => suplementosSel[String(s.id)] !== undefined)
+    .map((s) => ({
+      suplementoId: String(s.id),
+      tramos: s.modoTiempo === "por_tramo" ? Math.max(0, suplementosSel[String(s.id)] || 0) : 1,
+    }));
+  const { minutosTotal: ajustesMin, importeTotal: importeSuplementos, lineas: suplementoLineas } = calcularSuplementos(activeSuplementos, seleccionSups, size);
 
   const filteredOwners = owners
     .filter((o) => {
@@ -135,6 +149,7 @@ export function ManualBookingView({
     setSelectedPet(null);
     setOwnerSearch("");
     setSize("Mediano");
+    setSuplementosSel({});
   };
 
   const submitNewOwner = async () => {
@@ -238,12 +253,12 @@ export function ManualBookingView({
     setLoadingDisp(true);
     setTime("");
     const wid = workerMode === "especifico" && workerId ? workerId : undefined;
-    getDisponibilidad({ fecha: date, servicioId: servicioIdNum, tamano: size, trabajadorId: wid })
+    getDisponibilidad({ fecha: date, servicioId: servicioIdNum, tamano: size, trabajadorId: wid, ajustesMin })
       .then((d) => { if (!cancelled) setDisponibilidad(d); })
       .catch(() => { if (!cancelled) setDisponibilidad(null); })
       .finally(() => { if (!cancelled) setLoadingDisp(false); });
     return () => { cancelled = true; };
-  }, [date, selectedService, size, workerMode, workerId, servicioIdNum]);
+  }, [date, selectedService, size, workerMode, workerId, servicioIdNum, ajustesMin]);
 
   const allWorkers = disponibilidad?.trabajadores || [];
   const slotMap = new Map<string, string[]>();
@@ -287,6 +302,7 @@ export function ManualBookingView({
         serviceCode: selectedService.id,
         trabajadorId: workerMode === "especifico" && workerId ? workerId : undefined,
         duracionTotalMin,
+        suplementos: suplementoLineas.length ? suplementoLineas : undefined,
       };
       const res = await onAppointmentCreated(appt);
       let groomer: string | undefined;
@@ -297,6 +313,7 @@ export function ManualBookingView({
       }
       setSuccess({ dogName: selectedPet.name, fecha: date, hora: time, groomer });
       setTime("");
+      setSuplementosSel({});
     } catch {
       setError("Error al crear la cita. Revisa la conexión.");
     } finally {
@@ -480,6 +497,72 @@ export function ManualBookingView({
             </select>
           </div>
         </div>
+
+        {/* Cargos extra */}
+        {activeSuplementos.length > 0 && (
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold text-on-surface uppercase tracking-wider block pl-1">Cargos extra</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {activeSuplementos.map((sup) => {
+                const sId = String(sup.id);
+                const checked = suplementosSel[sId] !== undefined;
+                const esTramo = sup.modoTiempo === "por_tramo";
+                const tramos = suplementosSel[sId] ?? (sup.modoTiempo === "por_tramo" ? sup.tramosPorDefecto || 1 : 1);
+                return (
+                  <div key={sId} className={`flex items-center gap-3 p-3 rounded-2xl border transition-colors ${checked ? "border-primary/40 bg-primary/5" : "border-outline-variant/20 bg-white"}`}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        setSuplementosSel((prev) => {
+                          const next = { ...prev };
+                          if (e.target.checked) next[sId] = sup.modoTiempo === "por_tramo" ? (sup.tramosPorDefecto || 1) : 1;
+                          else delete next[sId];
+                          return next;
+                        });
+                      }}
+                      className="rounded border-outline-variant text-primary focus:ring-primary accent-primary h-4 w-4 shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-xs font-bold text-on-surface">{sup.name}</span>
+                      <span className="block text-[10px] text-outline">
+                        {esTramo
+                          ? `+${sup.tramoMin}' y ${sup.precioPorTramo}€ por tramo`
+                          : sup.modoPrecio === "fijo"
+                            ? `+${sup.precioFijo}€` + (sup.modoTiempo === "fijo_por_tamano" ? " · tiempo por talla" : "")
+                            : "precio por talla"}
+                      </span>
+                    </div>
+                    {esTramo && checked && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSuplementosSel((prev) => ({ ...prev, [sId]: Math.max(0, (prev[sId] || 0) - 1) }))}
+                          className="w-6 h-6 bg-ivory-base text-primary rounded-md font-bold cursor-pointer border border-outline-variant/20"
+                        >
+                          −
+                        </button>
+                        <span className="text-xs font-mono font-bold text-on-surface w-6 text-center">{tramos}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSuplementosSel((prev) => ({ ...prev, [sId]: (prev[sId] || 0) + 1 }))}
+                          className="w-6 h-6 bg-ivory-base text-primary rounded-md font-bold cursor-pointer border border-outline-variant/20"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {(ajustesMin > 0 || importeSuplementos > 0) && (
+              <p className="text-[10px] text-secondary font-bold pl-1">
+                Tiempo extra: +{ajustesMin} min · Importe extra: +{importeSuplementos}€
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Fecha */}
         <div className="space-y-2">

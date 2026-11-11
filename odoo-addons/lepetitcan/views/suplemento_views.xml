@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_lpc_suplemento_tree" model="ir.ui.view">
+        <field name="name">lepetitcan.suplemento.tree</field>
+        <field name="model">lepetitcan.suplemento</field>
+        <field name="arch" type="xml">
+            <tree string="Suplementos">
+                <field name="name"/>
+                <field name="codigo"/>
+                <field name="categoria"/>
+                <field name="modo_tiempo"/>
+                <field name="modo_precio"/>
+                <field name="archivado"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_lpc_suplemento_form" model="ir.ui.view">
+        <field name="name">lepetitcan.suplemento.form</field>
+        <field name="model">lepetitcan.suplemento</field>
+        <field name="arch" type="xml">
+            <form string="Suplemento">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <field name="codigo"/>
+                        <field name="categoria"/>
+                        <field name="modo_tiempo"/>
+                        <field name="modo_precio"/>
+                        <field name="archivado"/>
+                    </group>
+                    <group string="Tiempo">
+                        <field name="duracion_por_tamano" colspan="2"/>
+                        <field name="tramo_min"/>
+                        <field name="tramos_por_defecto"/>
+                    </group>
+                    <group string="Precio">
+                        <field name="precio_fijo"/>
+                        <field name="precio_por_tamano" colspan="2"/>
+                        <field name="precio_por_tramo"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_lpc_suplemento" model="ir.actions.act_window">
+        <field name="name">Suplementos</field>
+        <field name="res_model">lepetitcan.suplemento</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <menuitem id="menu_lpc_suplemento" name="Suplementos" action="action_lpc_suplemento" parent="menu_lpc_root"/>
+</odoo>

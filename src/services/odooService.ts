@@ -1,4 +1,4 @@
-import { Owner, Pet, Appointment, VisitHistory, OdooService, ServicioPayload, Disponibilidad, Trabajador, Configuracion, Bloqueo, HorarioBloque, Service, ServicePricing, PrecioTamano } from "../types";
+import { Owner, Pet, Appointment, VisitHistory, OdooService, ServicioPayload, Disponibilidad, Trabajador, Configuracion, Bloqueo, HorarioBloque, Service, ServicePricing, PrecioTamano, Suplemento, SuplementoPayload, SuplementoLinea } from "../types";
 
 const BASE = import.meta.env.VITE_N8N_BASE_URL || "https://n8n-n8n-test.hmrhwx.easypanel.host/webhook";
 const APP_SECRET = import.meta.env.VITE_APP_SECRET || "HW9EASIns89jsd63nkjasA67";
@@ -365,6 +365,80 @@ export async function updateServicio(id: number | string, data: ServicioPayload)
   return post<any>("/update-servicio", { id: String(id), ...data });
 }
 
+// ========== SUPLEMENTOS (CARGOS EXTRA) ==========
+
+export async function getSuplementos(): Promise<Suplemento[]> {
+  const list = await get<any[]>("/get-suplementos");
+  return list.map((s) => ({
+    id: String(s.id),
+    codigo: s.codigo || "",
+    name: s.name || "",
+    categoria: s.categoria || "operativo",
+    modoTiempo: s.modoTiempo || "ninguno",
+    duracionPorTamano: s.duracionPorTamano || "",
+    tramoMin: Number(s.tramoMin) || 0,
+    tramosPorDefecto: Number(s.tramosPorDefecto) || 1,
+    modoPrecio: s.modoPrecio || "fijo",
+    precioFijo: Number(s.precioFijo) || 0,
+    precioPorTamano: s.precioPorTamano || "",
+    precioPorTramo: Number(s.precioPorTramo) || 0,
+    activo: s.activo !== false,
+  }));
+}
+
+export async function createSuplemento(data: SuplementoPayload): Promise<any> {
+  return post<any>("/create-suplemento", data);
+}
+
+export async function updateSuplemento(id: number | string, data: SuplementoPayload): Promise<any> {
+  return post<any>("/update-suplemento", { id: String(id), ...data });
+}
+
+export async function deleteSuplemento(id: number | string): Promise<any> {
+  return post<any>("/delete-suplemento", { id: String(id) });
+}
+
+export interface SuplementoSeleccionInput {
+  suplementoId: string;
+  tramos: number;
+}
+
+export function calcularSuplementos(
+  suplementos: Suplemento[],
+  seleccion: SuplementoSeleccionInput[],
+  tamano: string
+): { minutosTotal: number; importeTotal: number; lineas: SuplementoLinea[] } {
+  let minutosTotal = 0;
+  let importeTotal = 0;
+  const lineas: SuplementoLinea[] = [];
+  for (const sel of seleccion) {
+    const s = suplementos.find((x) => String(x.id) === String(sel.suplementoId) && x.activo !== false);
+    if (!s) continue;
+    const tramos = Math.max(0, Number(sel.tramos) || 0);
+    let minutos = 0;
+    let importe = 0;
+    if (s.modoTiempo === "fijo_por_tamano") {
+      const dur = parseDuraciones(s.duracionPorTamano);
+      minutos = Number(dur[tamano] || 0);
+    } else if (s.modoTiempo === "por_tramo") {
+      minutos = tramos * (Number(s.tramoMin) || 0);
+    }
+    if (s.modoPrecio === "fijo") {
+      importe = Number(s.precioFijo) || 0;
+    } else if (s.modoPrecio === "por_tamano") {
+      const precios = parseDuraciones(s.precioPorTamano);
+      importe = Number(precios[tamano] || 0);
+    } else if (s.modoPrecio === "por_tramo") {
+      importe = tramos * (Number(s.precioPorTramo) || 0);
+    }
+    if (minutos === 0 && importe === 0) continue;
+    minutosTotal += minutos;
+    importeTotal += importe;
+    lineas.push({ codigo: s.codigo, nombre: s.name, minutos, importe });
+  }
+  return { minutosTotal, importeTotal, lineas };
+}
+
 export async function getDisponibilidad(data: {
   fecha: string;
   servicioId: number | string;
@@ -396,6 +470,7 @@ export interface OdooAppointment {
   trabajadorName?: string;
   estado?: string;
   duracionTotalMin?: number;
+  suplementos?: SuplementoLinea[];
   description: string;
   status?: string;
 }
@@ -415,6 +490,7 @@ export async function createAppointment(data: {
   lpc_mascota_id?: number;
   lpc_estado?: string;
   lpc_duracion_total_min?: number;
+  lpc_suplementos?: string;
   description?: string;
 }): Promise<any> {
   const body: Record<string, any> = {
@@ -429,6 +505,7 @@ export async function createAppointment(data: {
   };
   if (data.duration != null) body.duration = data.duration;
   if (data.lpc_duracion_total_min != null) body.lpc_duracion_total_min = data.lpc_duracion_total_min;
+  if (data.lpc_suplementos != null) body.lpc_suplementos = data.lpc_suplementos;
   if (data.description != null) body.description = data.description;
   return post<any>("/create-appointment", body);
 }
@@ -444,6 +521,7 @@ export async function updateAppointment(id: number | string, data: {
   lpc_mascota_id?: number | false;
   lpc_estado?: string;
   lpc_duracion_total_min?: number;
+  lpc_suplementos?: string;
 }): Promise<any> {
   const body: Record<string, any> = {
     id: String(id),
@@ -458,6 +536,7 @@ export async function updateAppointment(id: number | string, data: {
   };
   if (data.duration != null) body.duration = data.duration;
   if (data.lpc_duracion_total_min != null) body.lpc_duracion_total_min = data.lpc_duracion_total_min;
+  if (data.lpc_suplementos != null) body.lpc_suplementos = data.lpc_suplementos;
   return post<any>("/update-appointment", body);
 }
 
@@ -574,5 +653,6 @@ export function appointmentToAppointment(raw: OdooAppointment): Appointment {
     trabajadorId: raw.trabajadorId ? String(raw.trabajadorId) : undefined,
     trabajadorName: raw.trabajadorName || undefined,
     duracionTotalMin,
+    suplementos: Array.isArray(raw.suplementos) ? raw.suplementos : undefined,
   };
 }

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="lpc_sup_nudos" model="lepetitcan.suplemento">
+            <field name="name">Nudos</field>
+            <field name="codigo">nudos</field>
+            <field name="categoria">operativo</field>
+            <field name="modo_tiempo">por_tramo</field>
+            <field name="tramo_min">60</field>
+            <field name="tramos_por_defecto">1</field>
+            <field name="modo_precio">por_tramo</field>
+            <field name="precio_por_tramo">30</field>
+        </record>
+        <record id="lpc_sup_comportamiento" model="lepetitcan.suplemento">
+            <field name="name">Comportamiento difícil</field>
+            <field name="codigo">comportamiento</field>
+            <field name="categoria">operativo</field>
+            <field name="modo_tiempo">por_tramo</field>
+            <field name="tramo_min">30</field>
+            <field name="tramos_por_defecto">1</field>
+            <field name="modo_precio">por_tramo</field>
+            <field name="precio_por_tramo">15</field>
+        </record>
+        <record id="lpc_sup_senior" model="lepetitcan.suplemento">
+            <field name="name">Senior / anciano</field>
+            <field name="codigo">senior</field>
+            <field name="categoria">cuidado_especial</field>
+            <field name="modo_tiempo">fijo_por_tamano</field>
+            <field name="duracion_por_tamano">{"Toy":5,"Pequeño":10,"Mediano":10,"Grande":15,"Gigante":15}</field>
+            <field name="modo_precio">por_tamano</field>
+            <field name="precio_por_tamano">{"Toy":5,"Pequeño":10,"Mediano":10,"Grande":15,"Gigante":15}</field>
+        </record>
+        <record id="lpc_sup_lazo" model="lepetitcan.suplemento">
+            <field name="name">Lazo de adorno</field>
+            <field name="codigo">lazo</field>
+            <field name="categoria">estetico</field>
+            <field name="modo_tiempo">ninguno</field>
+            <field name="modo_precio">fijo</field>
+            <field name="precio_fijo">3</field>
+        </record>
+    </data>
+</odoo>

@@ -27,6 +27,7 @@ export interface Appointment {
   trabajadorId?: string;
   trabajadorName?: string;
   duracionTotalMin?: number;
+  suplementos?: SuplementoLinea[];
 }
 
 export interface OdooService {
@@ -67,6 +68,48 @@ export interface Trabajador {
   horarioLaboral?: string;
   activo: boolean;
   servicioIds?: string[];
+}
+
+export type SuplementoCategoria = "operativo" | "cuidado_especial" | "estetico";
+export type SuplementoModoTiempo = "ninguno" | "fijo_por_tamano" | "por_tramo";
+export type SuplementoModoPrecio = "ninguno" | "fijo" | "por_tamano" | "por_tramo";
+
+export interface Suplemento {
+  id: string;
+  codigo: string;
+  name: string;
+  categoria: SuplementoCategoria;
+  modoTiempo: SuplementoModoTiempo;
+  duracionPorTamano?: string;
+  tramoMin: number;
+  tramosPorDefecto: number;
+  modoPrecio: SuplementoModoPrecio;
+  precioFijo: number;
+  precioPorTamano?: string;
+  precioPorTramo: number;
+  activo: boolean;
+}
+
+export interface SuplementoPayload {
+  name: string;
+  codigo: string;
+  categoria: SuplementoCategoria;
+  modo_tiempo: SuplementoModoTiempo;
+  duracion_por_tamano: string;
+  tramo_min: number;
+  tramos_por_defecto: number;
+  modo_precio: SuplementoModoPrecio;
+  precio_fijo: number;
+  precio_por_tamano: string;
+  precio_por_tramo: number;
+  archivado: boolean;
+}
+
+export interface SuplementoLinea {
+  codigo: string;
+  nombre: string;
+  minutos: number;
+  importe: number;
 }
 
 export type HorarioBloque = [string, string];

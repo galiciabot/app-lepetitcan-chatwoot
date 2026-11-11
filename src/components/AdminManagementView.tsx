@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Product, Owner, Pet, UserRole, OdooService, ServicioPayload, PrecioTamano, PrecioTipo } from "../types";
+import { Product, Owner, Pet, UserRole, OdooService, ServicioPayload, PrecioTamano, PrecioTipo, Suplemento, SuplementoPayload, SuplementoCategoria, SuplementoModoTiempo, SuplementoModoPrecio } from "../types";
 
 export interface IntegrationConfig {
   n8nWebhookUrl: string;
@@ -75,6 +75,9 @@ interface AdminManagementViewProps {
   odooServicios: OdooService[];
   onCreateServicio: (payload: ServicioPayload) => Promise<void>;
   onUpdateServicio: (id: string, payload: ServicioPayload) => Promise<void>;
+  suplementos: Suplemento[];
+  onCreateSuplemento: (payload: SuplementoPayload) => Promise<void>;
+  onUpdateSuplemento: (id: string, payload: SuplementoPayload) => Promise<void>;
   onNavigateBack: () => void;
   userRole?: UserRole;
   onNavigateToOmnichannel?: () => void;
@@ -91,11 +94,14 @@ export function AdminManagementView({
   odooServicios,
   onCreateServicio,
   onUpdateServicio,
+  suplementos,
+  onCreateSuplemento,
+  onUpdateSuplemento,
   onNavigateBack,
   userRole,
   onNavigateToOmnichannel,
 }: AdminManagementViewProps) {
-  const [activeTab, setActiveTab] = useState<"servicios" | "products" | "integrations">("servicios");
+  const [activeTab, setActiveTab] = useState<"servicios" | "products" | "suplementos" | "integrations">("servicios");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Integrations configuration and simulation states
@@ -250,6 +256,175 @@ export function AdminManagementView({
 
   const handleReactivateServicio = async (s: OdooService) => {
     await onUpdateServicio(s.id, buildServicioPayload(s, true));
+  };
+
+  // ===== SUPLEMENTOS (CARGOS EXTRA) =====
+
+  const [editingSuplemento, setEditingSuplemento] = useState<Suplemento | null>(null);
+  const [suplementoModalOpen, setSuplementoModalOpen] = useState(false);
+  const [savingSuplemento, setSavingSuplemento] = useState(false);
+  const [showInactiveSups, setShowInactiveSups] = useState(false);
+  const [suplementoForm, setSuplementoForm] = useState<{
+    name: string;
+    codigo: string;
+    categoria: SuplementoCategoria;
+    modoTiempo: SuplementoModoTiempo;
+    duraciones: Record<string, number>;
+    tramoMin: number;
+    tramosPorDefecto: number;
+    modoPrecio: SuplementoModoPrecio;
+    precioFijo: number;
+    precios: Record<string, number>;
+    precioPorTramo: number;
+    activo: boolean;
+  }>({
+    name: "",
+    codigo: "",
+    categoria: "operativo",
+    modoTiempo: "ninguno",
+    duraciones: {},
+    tramoMin: 30,
+    tramosPorDefecto: 1,
+    modoPrecio: "fijo",
+    precioFijo: 0,
+    precios: {},
+    precioPorTramo: 0,
+    activo: true,
+  });
+
+  const emptySuplementoMaps = (value: number): { duraciones: Record<string, number>; precios: Record<string, number> } => {
+    const duraciones: Record<string, number> = {};
+    const precios: Record<string, number> = {};
+    ODOO_SIZES.forEach((s) => {
+      duraciones[s] = value;
+      precios[s] = value;
+    });
+    return { duraciones, precios };
+  };
+
+  const openNewSuplemento = () => {
+    setEditingSuplemento(null);
+    const { duraciones, precios } = emptySuplementoMaps(0);
+    setSuplementoForm({
+      name: "",
+      codigo: "",
+      categoria: "operativo",
+      modoTiempo: "ninguno",
+      duraciones,
+      tramoMin: 30,
+      tramosPorDefecto: 1,
+      modoPrecio: "fijo",
+      precioFijo: 0,
+      precios,
+      precioPorTramo: 0,
+      activo: true,
+    });
+    setSuplementoModalOpen(true);
+  };
+
+  const openEditSuplemento = (s: Suplemento) => {
+    setEditingSuplemento(s);
+    const dur = parseDuraciones(s.duracionPorTamano);
+    const precios = parseDuraciones(s.precioPorTamano);
+    ODOO_SIZES.forEach((sz) => {
+      if (dur[sz] === undefined) dur[sz] = 0;
+      if (precios[sz] === undefined) precios[sz] = 0;
+    });
+    setSuplementoForm({
+      name: s.name,
+      codigo: s.codigo,
+      categoria: s.categoria,
+      modoTiempo: s.modoTiempo,
+      duraciones: dur,
+      tramoMin: s.tramoMin || 0,
+      tramosPorDefecto: s.tramosPorDefecto || 1,
+      modoPrecio: s.modoPrecio,
+      precioFijo: s.precioFijo || 0,
+      precios,
+      precioPorTramo: s.precioPorTramo || 0,
+      activo: s.activo !== false,
+    });
+    setSuplementoModalOpen(true);
+  };
+
+  const buildSuplementoPayload = (active: boolean): SuplementoPayload => ({
+    name: suplementoForm.name,
+    codigo: suplementoForm.codigo || slugify(suplementoForm.name),
+    categoria: suplementoForm.categoria,
+    modo_tiempo: suplementoForm.modoTiempo,
+    duracion_por_tamano: JSON.stringify(suplementoForm.duraciones),
+    tramo_min: Number(suplementoForm.tramoMin) || 0,
+    tramos_por_defecto: Number(suplementoForm.tramosPorDefecto) || 1,
+    modo_precio: suplementoForm.modoPrecio,
+    precio_fijo: Number(suplementoForm.precioFijo) || 0,
+    precio_por_tamano: JSON.stringify(suplementoForm.precios),
+    precio_por_tramo: Number(suplementoForm.precioPorTramo) || 0,
+    archivado: !active,
+  });
+
+  const handleSaveSuplemento = async () => {
+    if (!suplementoForm.name.trim()) return;
+    setSavingSuplemento(true);
+    const payload = buildSuplementoPayload(suplementoForm.activo);
+    try {
+      if (editingSuplemento) await onUpdateSuplemento(editingSuplemento.id, payload);
+      else await onCreateSuplemento(payload);
+      setSuplementoModalOpen(false);
+      setEditingSuplemento(null);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSavingSuplemento(false);
+    }
+  };
+
+  const handleDeactivateSuplemento = async (s: Suplemento) => {
+    if (!window.confirm(`¿Eliminar "${s.name}"? Dejará de verse y ya no se podrá añadir, pero se conserva para el historial.`)) return;
+    setEditingSuplemento(s);
+    setSuplementoForm({
+      name: s.name,
+      codigo: s.codigo,
+      categoria: s.categoria,
+      modoTiempo: s.modoTiempo,
+      duraciones: parseDuraciones(s.duracionPorTamano),
+      tramoMin: s.tramoMin || 0,
+      tramosPorDefecto: s.tramosPorDefecto || 1,
+      modoPrecio: s.modoPrecio,
+      precioFijo: s.precioFijo || 0,
+      precios: parseDuraciones(s.precioPorTamano),
+      precioPorTramo: s.precioPorTramo || 0,
+      activo: false,
+    });
+    const payload = buildSuplementoPayload(false);
+    await onUpdateSuplemento(s.id, payload);
+    setEditingSuplemento(null);
+  };
+
+  const handleReactivateSuplemento = async (s: Suplemento) => {
+    setEditingSuplemento(s);
+    setSuplementoForm({
+      name: s.name,
+      codigo: s.codigo,
+      categoria: s.categoria,
+      modoTiempo: s.modoTiempo,
+      duraciones: parseDuraciones(s.duracionPorTamano),
+      tramoMin: s.tramoMin || 0,
+      tramosPorDefecto: s.tramosPorDefecto || 1,
+      modoPrecio: s.modoPrecio,
+      precioFijo: s.precioFijo || 0,
+      precios: parseDuraciones(s.precioPorTamano),
+      precioPorTramo: s.precioPorTramo || 0,
+      activo: true,
+    });
+    const payload = buildSuplementoPayload(true);
+    await onUpdateSuplemento(s.id, payload);
+    setEditingSuplemento(null);
+  };
+
+  const SUPLEMENTO_CATEGORIA_LABEL: Record<SuplementoCategoria, string> = {
+    operativo: "Recargo operativo",
+    cuidado_especial: "Cuidado especial",
+    estetico: "Complemento estético",
   };
 
   // Category list for products
@@ -421,6 +596,16 @@ export function AdminManagementView({
             </button>
           )}
 
+          {activeTab === "suplementos" && (
+            <button
+              onClick={openNewSuplemento}
+              className="bg-primary hover:bg-primary-dark text-white px-4 py-2.5 rounded-full font-sans text-xs font-bold shadow-sm flex items-center gap-2 cursor-pointer transition-transform duration-200 hover:scale-102"
+            >
+              <span className="material-symbols-outlined text-base">add_circle</span>
+              <span>Nuevo Cargo extra</span>
+            </button>
+          )}
+
         </div>
       </div>
 
@@ -454,6 +639,21 @@ export function AdminManagementView({
         >
           <span className="material-symbols-outlined text-base">inventory</span>
           <span>Artículos con Stock ({products.length})</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab("suplementos");
+            setSearchQuery("");
+          }}
+          className={`px-4 py-2.5 font-sans text-xs font-extrabold border-b-2 transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+            activeTab === "suplementos"
+              ? "border-primary text-primary"
+              : "border-transparent text-outline hover:text-primary"
+          }`}
+        >
+          <span className="material-symbols-outlined text-base">payments</span>
+          <span>Cargos extra ({suplementos.length})</span>
         </button>
 
         {userRole === "administrador" && (
@@ -679,6 +879,88 @@ export function AdminManagementView({
 
             {odooServicios.length === 0 && (
               <p className="text-xs text-outline italic text-center col-span-2 py-8">No hay servicios configurados.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SUPLEMENTOS (CARGOS EXTRA) TAB CONTENT */}
+      {activeTab === "suplementos" && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-on-surface-variant max-w-2xl">
+              Cargos extra y complementos que se añaden a un servicio. Cada uno puede sumar tiempo (minutos o tramos de trabajo) y precio, de forma independiente.
+            </p>
+            <label className="flex items-center gap-2 text-[11px] font-bold text-on-surface cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={showInactiveSups}
+                onChange={(e) => setShowInactiveSups(e.target.checked)}
+                className="rounded border-outline-variant text-primary focus:ring-primary accent-primary h-4 w-4"
+              />
+              Ver desactivados
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {suplementos
+              .filter((s) => (showInactiveSups ? true : s.activo !== false))
+              .map((s) => {
+                const inactivo = s.activo === false;
+                return (
+                  <div key={s.id} className={`bg-white border rounded-[2rem] p-5 space-y-3 shadow-sm ${inactivo ? "border-outline-variant/20 opacity-75" : "border-outline-variant/30"}`}>
+                    <div className="flex justify-between items-start gap-3">
+                      <div className="min-w-0">
+                        <h3 className="font-serif text-base font-bold text-primary flex items-center gap-2 flex-wrap">
+                          {s.name}
+                          {inactivo && <span className="text-[9px] font-sans bg-stone-200 text-stone-600 px-2 py-0.5 rounded-full uppercase">Inactivo</span>}
+                        </h3>
+                        <p className="text-[10px] font-mono text-outline">{s.codigo}</p>
+                        <span className="text-[9px] font-bold text-on-surface-variant bg-ivory-base rounded-full px-2 py-1 border border-outline-variant/10 mt-1 inline-block">
+                          {SUPLEMENTO_CATEGORIA_LABEL[s.categoria] || s.categoria}
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5 shrink-0">
+                        {!inactivo ? (
+                          <button
+                            onClick={() => handleDeactivateSuplemento(s)}
+                            className="p-1.5 bg-warm-terracotta/10 text-warm-terracotta hover:bg-warm-terracotta hover:text-white rounded-full cursor-pointer transition-colors"
+                            title="Eliminar (desactivar)"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">delete</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleReactivateSuplemento(s)}
+                            className="p-1.5 bg-green-50 text-green-700 hover:bg-green-600 hover:text-white rounded-full cursor-pointer transition-colors"
+                            title="Reactivar"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">restore</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openEditSuplemento(s)}
+                          className="p-1 px-2.5 bg-primary/10 text-primary hover:bg-primary hover:text-white rounded-full text-[10px] font-sans font-bold transition-all cursor-pointer flex items-center gap-1"
+                        >
+                          <span className="material-symbols-outlined text-[13px]">edit</span> Modificar
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="text-[10px] font-bold text-on-surface-variant bg-ivory-base rounded-full px-2 py-1 border border-outline-variant/10">
+                        Tiempo: {s.modoTiempo === "ninguno" ? "no suma" : s.modoTiempo === "por_tramo" ? `+${s.tramoMin}'/tramo` : "por talla"}
+                      </span>
+                      <span className="text-[10px] font-bold text-on-surface-variant bg-ivory-base rounded-full px-2 py-1 border border-outline-variant/10">
+                        Precio: {s.modoPrecio === "ninguno" ? "sin coste" : s.modoPrecio === "fijo" ? `${s.precioFijo}€` : s.modoPrecio === "por_tramo" ? `${s.precioPorTramo}€/tramo` : "por talla"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+
+            {suplementos.length === 0 && (
+              <p className="text-xs text-outline italic text-center col-span-2 py-8">No hay cargos extra configurados.</p>
             )}
           </div>
         </div>
@@ -1172,6 +1454,196 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
                 <button onClick={() => setServicioModalOpen(false)} className="px-6 py-2.5 bg-white border border-outline-variant/30 text-primary font-sans text-xs font-bold rounded-full cursor-pointer">Cancelar</button>
                 <button onClick={handleSaveServicio} disabled={savingServicio} className="px-6 py-2.5 bg-primary text-white font-sans text-xs font-bold rounded-full cursor-pointer">
                   {savingServicio ? "Guardando..." : "Guardar servicio"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUPLEMENTO MODAL (cargos extra) */}
+      {suplementoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm overflow-y-auto" onClick={() => setSuplementoModalOpen(false)}>
+          <div className="bg-white rounded-[2rem] max-w-2xl w-full p-6 md:p-8 shadow-2xl border border-outline-variant/30 text-left relative animate-in fade-in duration-200 my-8 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setSuplementoModalOpen(false)} className="absolute top-6 right-6 text-outline hover:text-primary cursor-pointer">
+              <span className="material-symbols-outlined text-xl">close</span>
+            </button>
+
+            <h3 className="font-serif text-xl font-bold text-primary mb-1">{editingSuplemento ? "Editar cargo extra" : "Nuevo cargo extra"}</h3>
+            <p className="text-xs text-on-surface-variant mb-5">Nombre, categoría, y cómo suma tiempo y precio a cada cita.</p>
+
+            <div className="space-y-4">
+              <div>
+                <label className="text-[10px] font-bold text-outline uppercase tracking-wider block mb-1">Nombre</label>
+                <input
+                  value={suplementoForm.name}
+                  onChange={(e) => setSuplementoForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="Ej: Nudos"
+                  className="w-full px-4 py-2 border border-outline-variant/40 rounded-full text-xs text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-outline uppercase tracking-wider block mb-1">Código (slug)</label>
+                  <input
+                    value={suplementoForm.codigo}
+                    onChange={(e) => setSuplementoForm((f) => ({ ...f, codigo: e.target.value }))}
+                    placeholder="Se genera solo si lo dejas vacío"
+                    className="w-full px-4 py-2 border border-outline-variant/40 rounded-full text-xs font-mono text-on-surface focus:outline-none focus:border-primary"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-outline uppercase tracking-wider block mb-1">Categoría</label>
+                  <select
+                    value={suplementoForm.categoria}
+                    onChange={(e) => setSuplementoForm((f) => ({ ...f, categoria: e.target.value as SuplementoCategoria }))}
+                    className="w-full px-4 py-2 border border-outline-variant/40 rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary"
+                  >
+                    <option value="operativo">Recargo operativo</option>
+                    <option value="cuidado_especial">Cuidado especial</option>
+                    <option value="estetico">Complemento estético</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="border-t border-outline-variant/10 pt-3">
+                <label className="text-[10px] font-bold text-outline uppercase tracking-wider block mb-2">Cómo suma tiempo</label>
+                <select
+                  value={suplementoForm.modoTiempo}
+                  onChange={(e) => setSuplementoForm((f) => ({ ...f, modoTiempo: e.target.value as SuplementoModoTiempo }))}
+                  className="w-full px-4 py-2 border border-outline-variant/40 rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="ninguno">No suma tiempo (solo precio)</option>
+                  <option value="fijo_por_tamano">Minutos fijos por talla</option>
+                  <option value="por_tramo">Por tramos de trabajo extra</option>
+                </select>
+
+                {suplementoForm.modoTiempo === "fijo_por_tamano" && (
+                  <div className="mt-2 grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {ODOO_SIZES.map((sz) => (
+                      <div key={sz} className="p-2 rounded-lg border border-outline-variant/10 bg-ivory-base/30">
+                        <span className="text-[9px] font-bold text-on-surface-variant block mb-1">{sz}</span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            value={suplementoForm.duraciones[sz] ?? 0}
+                            onChange={(e) => setSuplementoForm((f) => ({ ...f, duraciones: { ...f.duraciones, [sz]: parseInt(e.target.value, 10) || 0 } }))}
+                            className="w-full px-2 py-1 border border-outline-variant/30 rounded-lg text-xs text-on-surface text-center bg-white focus:outline-none focus:border-primary"
+                          />
+                          <span className="text-[9px] text-outline">min</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {suplementoForm.modoTiempo === "por_tramo" && (
+                  <div className="mt-2 grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-bold text-outline block mb-1">Minutos por tramo</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={suplementoForm.tramoMin}
+                        onChange={(e) => setSuplementoForm((f) => ({ ...f, tramoMin: parseInt(e.target.value, 10) || 0 }))}
+                        className="w-full px-4 py-2 border border-outline-variant/40 rounded-full text-xs text-on-surface text-center focus:outline-none focus:border-primary"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-outline block mb-1">Tramos por defecto</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={suplementoForm.tramosPorDefecto}
+                        onChange={(e) => setSuplementoForm((f) => ({ ...f, tramosPorDefecto: parseInt(e.target.value, 10) || 1 }))}
+                        className="w-full px-4 py-2 border border-outline-variant/40 rounded-full text-xs text-on-surface text-center focus:outline-none focus:border-primary"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-outline-variant/10 pt-3">
+                <label className="text-[10px] font-bold text-outline uppercase tracking-wider block mb-2">Cómo suma precio</label>
+                <select
+                  value={suplementoForm.modoPrecio}
+                  onChange={(e) => setSuplementoForm((f) => ({ ...f, modoPrecio: e.target.value as SuplementoModoPrecio }))}
+                  className="w-full px-4 py-2 border border-outline-variant/40 rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="ninguno">Sin coste</option>
+                  <option value="fijo">Precio fijo</option>
+                  <option value="por_tamano">Precio por talla</option>
+                  <option value="por_tramo">Precio por tramo</option>
+                </select>
+
+                {suplementoForm.modoPrecio === "fijo" && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-[10px] text-outline">Precio (€)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={suplementoForm.precioFijo}
+                      onChange={(e) => setSuplementoForm((f) => ({ ...f, precioFijo: parseFloat(e.target.value) || 0 }))}
+                      className="w-28 px-3 py-1 border border-outline-variant/30 rounded-lg text-xs text-on-surface text-center bg-white focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                )}
+
+                {suplementoForm.modoPrecio === "por_tamano" && (
+                  <div className="mt-2 grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {ODOO_SIZES.map((sz) => (
+                      <div key={sz} className="p-2 rounded-lg border border-outline-variant/10 bg-ivory-base/30">
+                        <span className="text-[9px] font-bold text-on-surface-variant block mb-1">{sz}</span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={suplementoForm.precios[sz] ?? 0}
+                            onChange={(e) => setSuplementoForm((f) => ({ ...f, precios: { ...f.precios, [sz]: parseFloat(e.target.value) || 0 } }))}
+                            className="w-full px-2 py-1 border border-outline-variant/30 rounded-lg text-xs text-on-surface text-center bg-white focus:outline-none focus:border-primary"
+                          />
+                          <span className="text-[9px] text-outline">€</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {suplementoForm.modoPrecio === "por_tramo" && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-[10px] text-outline">Precio por tramo (€)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={suplementoForm.precioPorTramo}
+                      onChange={(e) => setSuplementoForm((f) => ({ ...f, precioPorTramo: parseFloat(e.target.value) || 0 }))}
+                      className="w-28 px-3 py-1 border border-outline-variant/30 rounded-lg text-xs text-on-surface text-center bg-white focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 border-t border-outline-variant/10 pt-3">
+                <label className="flex items-center gap-2 text-[11px] font-bold text-on-surface cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={suplementoForm.activo}
+                    onChange={(e) => setSuplementoForm((f) => ({ ...f, activo: e.target.checked }))}
+                    className="rounded border-outline-variant text-primary focus:ring-primary accent-primary h-4 w-4"
+                  />
+                  Activo
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3">
+                <button onClick={() => setSuplementoModalOpen(false)} className="px-6 py-2.5 bg-white border border-outline-variant/30 text-primary font-sans text-xs font-bold rounded-full cursor-pointer">Cancelar</button>
+                <button onClick={handleSaveSuplemento} disabled={savingSuplemento} className="px-6 py-2.5 bg-primary text-white font-sans text-xs font-bold rounded-full cursor-pointer">
+                  {savingSuplemento ? "Guardando..." : "Guardar cargo extra"}
                 </button>
               </div>
             </div>
