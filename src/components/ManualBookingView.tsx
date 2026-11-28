@@ -274,6 +274,14 @@ export function ManualBookingView({
 
   const duracionTotalMin = disponibilidad?.duracionTotalMin || 90;
 
+  const priceInfo = selectedService?.pricing[size] || selectedService?.pricing["Pequeño"];
+  const baseEstimo = priceInfo
+    ? priceInfo.isHourly
+      ? (priceInfo.priceNum || 0) * (duracionTotalMin / 60)
+      : priceInfo.priceNum || 0
+    : 0;
+  const importeEstimado = baseEstimo + importeSuplementos;
+
   const handleSubmit = async () => {
     setError(null);
     if (!selectedOwner || !selectedPet || !selectedService || !time) {
@@ -673,6 +681,17 @@ export function ManualBookingView({
             <span>{error}</span>
           </div>
         )}
+
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-ivory-base/60 rounded-2xl px-4 py-3 border border-outline-variant/15 text-xs">
+          <span className="flex items-center gap-1.5 text-on-surface-variant">
+            <span className="material-symbols-outlined text-[16px] text-secondary">schedule</span>
+            Duración de la cita: <b className="font-mono font-bold text-primary">{duracionTotalMin} min</b>
+          </span>
+          <span className="flex items-center gap-1.5 text-on-surface-variant">
+            <span className="material-symbols-outlined text-[16px] text-secondary">euro</span>
+            Importe estimado: <b className="font-mono font-bold text-primary">{importeEstimado.toFixed(2)} €</b>
+          </span>
+        </div>
 
         <div className="flex justify-end gap-3 pt-2 border-t border-outline-variant/10">
           <button

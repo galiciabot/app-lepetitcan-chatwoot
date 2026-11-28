@@ -30,6 +30,27 @@ function isSameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
+function endTimeFrom(start?: string, durMin?: number): string {
+  if (!start || !durMin || durMin <= 0) return "";
+  const [h, m] = start.split(":").map((n) => parseInt(n, 10));
+  if (isNaN(h)) return "";
+  const total = h * 60 + (isNaN(m) ? 0 : m) + durMin;
+  const eh = Math.floor(total / 60) % 24;
+  const em = total % 60;
+  return `${String(eh).padStart(2, "0")}:${String(em).padStart(2, "0")}`;
+}
+
+function formatSuplementosList(suplementos?: Appointment["suplementos"]): string {
+  if (!suplementos || !suplementos.length) return "";
+  return suplementos
+    .map((s) => {
+      if (s.tramos && s.tramos > 0) return `${s.nombre} ×${s.tramos} · ${s.minutos} min`;
+      if (s.minutos > 0) return `${s.nombre} · ${s.minutos} min`;
+      return s.nombre;
+    })
+    .join(", ");
+}
+
 export function CalendarView({
   appointments,
   owners,
@@ -540,11 +561,14 @@ export function CalendarView({
               const sizeLabel = pet?.size || item.size;
               const phone = owner?.phone || item.ownerPhone || "";
               const notas = pet?.notes || "";
+              const end = endTimeFrom(item.rawTime || item.time, item.duracionTotalMin);
+              const supsText = formatSuplementosList(item.suplementos);
 
               return (
                 <div key={item.id} className="relative z-10 flex gap-4 md:gap-6 items-start group">
-                  <div className="mt-4 font-sans text-xs font-extrabold text-primary w-12 md:w-16 text-right shrink-0">
-                    {item.time} {item.period}
+                  <div className="mt-4 font-sans text-xs font-extrabold text-primary w-12 md:w-16 text-right shrink-0 space-y-0.5">
+                    <div>{item.time}</div>
+                    {end && <div className="font-mono text-[10px] font-bold text-outline">{end}</div>}
                   </div>
 
                   <div
@@ -552,30 +576,34 @@ export function CalendarView({
                     className="flex-1 bg-white p-5 md:p-6 rounded-[2rem] border border-outline-variant/15 hover:border-primary-container/60 transition-all shadow-[0_10px_35px_-5px_rgba(117,88,72,0.02)] hover:shadow-md cursor-pointer"
                   >
                     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 mb-3">
-                      <div>
-                        <h4 className="font-serif text-lg font-bold text-on-surface">
-                          {item.dogName}{" "}
-                          {sizeLabel && (
-                            <span className="font-sans text-xs font-semibold text-on-surface-variant ml-1">— {sizeLabel}</span>
-                          )}
-                        </h4>
-                        <p className="font-sans text-xs font-semibold text-on-surface-variant mt-1.5 flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-[13px]">content_cut</span>
-                          <span>{item.service}</span>
-                          {item.trabajadorName && (
-                            <span className="ml-2 text-primary/80"> · {item.trabajadorName}</span>
-                          )}
-                        </p>
-                        <p className="font-sans text-xs font-semibold text-on-surface-variant mt-1.5 flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-[13px]">person_outline</span>
-                          <span>{owner?.name || item.ownerName}</span>
-                          {phone && (
-                            <span className="flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">call</span>
-                              <span>{phone}</span>
-                            </span>
-                          )}
-                        </p>
+                      <div className="space-y-1.5 min-w-0">
+                        <h4 className="font-serif text-lg font-bold text-on-surface">{item.dogName}</h4>
+                        {sizeLabel && (
+                          <div className="font-sans text-xs text-on-surface-variant flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-[14px] text-secondary">pets</span>
+                            <span>Tamaño: <span className="font-semibold text-on-surface">{sizeLabel}</span></span>
+                          </div>
+                        )}
+                        <div className="font-sans text-xs text-on-surface-variant flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[14px] text-secondary">content_cut</span>
+                          <span>Servicio: <span className="font-semibold text-on-surface">{item.service}</span>{item.trabajadorName ? ` · ${item.trabajadorName}` : ""}</span>
+                        </div>
+                        {supsText && (
+                          <div className="font-sans text-xs text-on-surface-variant flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-[14px] text-secondary">add_circle</span>
+                            <span>Cargos extra: <span className="font-semibold text-on-surface">{supsText}</span></span>
+                          </div>
+                        )}
+                        <div className="font-sans text-xs text-on-surface-variant flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[14px] text-secondary">person_outline</span>
+                          <span>Dueño: <span className="font-semibold text-on-surface">{owner?.name || item.ownerName}</span></span>
+                        </div>
+                        {phone && (
+                          <div className="font-sans text-xs text-on-surface-variant flex items-center gap-1.5">
+                            <span className="material-symbols-outlined text-[14px] text-secondary">call</span>
+                            <span>Telf. del dueño: <span className="font-semibold text-on-surface">{phone}</span></span>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>

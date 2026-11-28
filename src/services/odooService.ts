@@ -438,7 +438,9 @@ export function calcularSuplementos(
     if (minutos === 0 && importe === 0) continue;
     minutosTotal += minutos;
     importeTotal += importe;
-    lineas.push({ codigo: s.codigo, nombre: s.name, minutos, importe });
+    const linea: SuplementoLinea = { codigo: s.codigo, nombre: s.name, minutos, importe };
+    if (s.modoTiempo === "por_tramo") linea.tramos = tramos;
+    lineas.push(linea);
   }
   return { minutosTotal, importeTotal, lineas };
 }

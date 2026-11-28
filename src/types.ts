@@ -112,6 +112,7 @@ export interface SuplementoLinea {
   nombre: string;
   minutos: number;
   importe: number;
+  tramos?: number;
 }
 
 export type HorarioBloque = [string, string];
