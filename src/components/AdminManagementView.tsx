@@ -1508,6 +1508,11 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
         const preview = suplementoPreview();
         const radioCls = (sel: boolean) =>
           `flex items-start gap-2.5 w-full text-left p-3 rounded-2xl border transition-all cursor-pointer ${sel ? "border-primary bg-primary/5" : "border-outline-variant/20 bg-white hover:border-outline-variant/40"}`;
+        const RadioDot = ({ sel }: { sel: boolean }) => (
+          <span className={`mt-0.5 shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center ${sel ? "border-primary" : "border-outline-variant/60"}`}>
+            {sel && <span className="w-2 h-2 rounded-full bg-primary" />}
+          </span>
+        );
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm overflow-y-auto" onClick={() => setSuplementoModalOpen(false)}>
             <div className="bg-white rounded-[2rem] max-w-2xl w-full p-6 md:p-8 shadow-2xl border border-outline-variant/30 text-left relative animate-in fade-in duration-200 my-8 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -1535,12 +1540,12 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
                   <label className="text-[11px] font-bold text-on-surface uppercase tracking-wider block mb-2">¿Cuánto se cobra por este cargo?</label>
                   <div className="space-y-2">
                     <button type="button" onClick={() => setSuplementoForm((f) => ({ ...f, precioTipo: "ninguno" }))} className={radioCls(suplementoForm.precioTipo === "ninguno")}>
-                      <span className={`material-symbols-outlined text-lg ${suplementoForm.precioTipo === "ninguno" ? "text-primary" : "text-outline"}`}>{suplementoForm.precioTipo === "ninguno" ? "radio_button_checked" : "radio_button_off"}</span>
+                      <RadioDot sel={suplementoForm.precioTipo === "ninguno"} />
                       <span className="text-xs text-on-surface pt-0.5">Nada — no se cobra</span>
                     </button>
 
                     <button type="button" onClick={() => setSuplementoForm((f) => ({ ...f, precioTipo: "fijo" }))} className={radioCls(suplementoForm.precioTipo === "fijo")}>
-                      <span className={`material-symbols-outlined text-lg ${suplementoForm.precioTipo === "fijo" ? "text-primary" : "text-outline"}`}>{suplementoForm.precioTipo === "fijo" ? "radio_button_checked" : "radio_button_off"}</span>
+                      <RadioDot sel={suplementoForm.precioTipo === "fijo"} />
                       <span className="flex-1">
                         <span className="block text-xs text-on-surface">Un precio fijo</span>
                         {suplementoForm.precioTipo === "fijo" && (
@@ -1553,7 +1558,7 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
                     </button>
 
                     <button type="button" onClick={() => setSuplementoForm((f) => ({ ...f, precioTipo: "por_tamano" }))} className={radioCls(suplementoForm.precioTipo === "por_tamano")}>
-                      <span className={`material-symbols-outlined text-lg ${suplementoForm.precioTipo === "por_tamano" ? "text-primary" : "text-outline"}`}>{suplementoForm.precioTipo === "por_tamano" ? "radio_button_checked" : "radio_button_off"}</span>
+                      <RadioDot sel={suplementoForm.precioTipo === "por_tamano"} />
                       <span className="flex-1">
                         <span className="block text-xs text-on-surface">Según el tamaño de la mascota</span>
                         {suplementoForm.precioTipo === "por_tamano" && (
@@ -1570,7 +1575,7 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
                     </button>
 
                     <button type="button" onClick={() => setSuplementoForm((f) => ({ ...f, precioTipo: "por_tramo" }))} className={radioCls(suplementoForm.precioTipo === "por_tramo")}>
-                      <span className={`material-symbols-outlined text-lg ${suplementoForm.precioTipo === "por_tramo" ? "text-primary" : "text-outline"}`}>{suplementoForm.precioTipo === "por_tramo" ? "radio_button_checked" : "radio_button_off"}</span>
+                      <RadioDot sel={suplementoForm.precioTipo === "por_tramo"} />
                       <span className="flex-1">
                         <span className="block text-xs text-on-surface">Según el tiempo extra de trabajo</span>
                         {suplementoForm.precioTipo === "por_tramo" && (
@@ -1594,12 +1599,12 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
                     <label className="text-[11px] font-bold text-on-surface uppercase tracking-wider block mb-2">¿Cuánto tiempo adicional reservo en la agenda?</label>
                     <div className="space-y-2">
                       <button type="button" onClick={() => setSuplementoForm((f) => ({ ...f, tiempoTipo: "ninguno" }))} className={radioCls(suplementoForm.tiempoTipo === "ninguno")}>
-                        <span className={`material-symbols-outlined text-lg ${suplementoForm.tiempoTipo === "ninguno" ? "text-primary" : "text-outline"}`}>{suplementoForm.tiempoTipo === "ninguno" ? "radio_button_checked" : "radio_button_off"}</span>
+                        <RadioDot sel={suplementoForm.tiempoTipo === "ninguno"} />
                         <span className="text-xs text-on-surface pt-0.5">No ocupa tiempo</span>
                       </button>
 
                       <button type="button" onClick={() => setSuplementoForm((f) => ({ ...f, tiempoTipo: "fijo" }))} className={radioCls(suplementoForm.tiempoTipo === "fijo")}>
-                        <span className={`material-symbols-outlined text-lg ${suplementoForm.tiempoTipo === "fijo" ? "text-primary" : "text-outline"}`}>{suplementoForm.tiempoTipo === "fijo" ? "radio_button_checked" : "radio_button_off"}</span>
+                        <RadioDot sel={suplementoForm.tiempoTipo === "fijo"} />
                         <span className="flex-1">
                           <span className="block text-xs text-on-surface">Un tiempo fijo</span>
                           {suplementoForm.tiempoTipo === "fijo" && (
@@ -1612,7 +1617,7 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
                       </button>
 
                       <button type="button" onClick={() => setSuplementoForm((f) => ({ ...f, tiempoTipo: "por_tamano" }))} className={radioCls(suplementoForm.tiempoTipo === "por_tamano")}>
-                        <span className={`material-symbols-outlined text-lg ${suplementoForm.tiempoTipo === "por_tamano" ? "text-primary" : "text-outline"}`}>{suplementoForm.tiempoTipo === "por_tamano" ? "radio_button_checked" : "radio_button_off"}</span>
+                        <RadioDot sel={suplementoForm.tiempoTipo === "por_tamano"} />
                         <span className="flex-1">
                           <span className="block text-xs text-on-surface">Según el tamaño de la mascota</span>
                           {suplementoForm.tiempoTipo === "por_tamano" && (
