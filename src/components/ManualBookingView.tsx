@@ -527,10 +527,12 @@ export function ManualBookingView({
                       <span className="block text-xs font-bold text-on-surface">{sup.name}</span>
                       <span className="block text-[10px] text-outline">
                         {esTramo
-                          ? `+${sup.tramoMin}' y ${sup.precioPorTramo}€ por tramo`
+                          ? `Cada ${sup.tramoMin} min = ${sup.precioPorTramo}€`
                           : sup.modoPrecio === "fijo"
                             ? `+${sup.precioFijo}€` + (sup.modoTiempo === "fijo_por_tamano" ? " · tiempo por talla" : "")
-                            : "precio por talla"}
+                            : sup.modoPrecio === "por_tamano"
+                              ? sup.modoTiempo === "fijo_por_tamano" ? "precio y tiempo por talla" : "precio por talla"
+                              : ""}
                       </span>
                     </div>
                     {esTramo && checked && (
