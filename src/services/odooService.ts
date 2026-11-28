@@ -382,6 +382,7 @@ export async function getSuplementos(): Promise<Suplemento[]> {
     precioFijo: Number(s.precioFijo) || 0,
     precioPorTamano: s.precioPorTamano || "",
     precioPorTramo: Number(s.precioPorTramo) || 0,
+    precioTramoPorTamano: s.precioTramoPorTamano || "",
     activo: s.activo !== false,
   }));
 }
@@ -430,6 +431,9 @@ export function calcularSuplementos(
       importe = Number(precios[tamano] || 0);
     } else if (s.modoPrecio === "por_tramo") {
       importe = tramos * (Number(s.precioPorTramo) || 0);
+    } else if (s.modoPrecio === "por_tamano_tramo") {
+      const precios = parseDuraciones(s.precioTramoPorTamano);
+      importe = tramos * (Number(precios[tamano] || 0));
     }
     if (minutos === 0 && importe === 0) continue;
     minutosTotal += minutos;

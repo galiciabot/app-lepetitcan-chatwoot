@@ -46,6 +46,7 @@ class LpcSuplemento(models.Model):
             ('fijo', 'Fijo'),
             ('por_tamano', 'Por talla'),
             ('por_tramo', 'Por tramo'),
+            ('por_tamano_tramo', 'Por talla y por tramo'),
         ],
         string='Cómo suma precio',
         default='fijo',
@@ -59,5 +60,9 @@ class LpcSuplemento(models.Model):
         string='Precio por tramo',
         default=0.0,
         help='Coste de cada tramo. Cuando modo_precio=por_tramo.',
+    )
+    precio_tramo_por_tamano = fields.Text(
+        string='Precio por tramo, por talla (JSON)',
+        help='JSON: {"Toy":10,"Pequeño":12,"Mediano":15,"Grande":20,"Gigante":25}. Coste de cada tramo por talla. Cuando modo_precio=por_tamano_tramo.',
     )
     archivado = fields.Boolean(string='Archivado', default=False)

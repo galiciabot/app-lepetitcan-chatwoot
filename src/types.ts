@@ -72,7 +72,7 @@ export interface Trabajador {
 
 export type SuplementoCategoria = "operativo" | "cuidado_especial" | "estetico";
 export type SuplementoModoTiempo = "ninguno" | "fijo_por_tamano" | "por_tramo";
-export type SuplementoModoPrecio = "ninguno" | "fijo" | "por_tamano" | "por_tramo";
+export type SuplementoModoPrecio = "ninguno" | "fijo" | "por_tamano" | "por_tramo" | "por_tamano_tramo";
 
 export interface Suplemento {
   id: string;
@@ -87,6 +87,7 @@ export interface Suplemento {
   precioFijo: number;
   precioPorTamano?: string;
   precioPorTramo: number;
+  precioTramoPorTamano?: string;
   activo: boolean;
 }
 
@@ -102,6 +103,7 @@ export interface SuplementoPayload {
   precio_fijo: number;
   precio_por_tamano: string;
   precio_por_tramo: number;
+  precio_tramo_por_tamano: string;
   archivado: boolean;
 }
 
