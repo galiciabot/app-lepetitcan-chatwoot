@@ -28,6 +28,10 @@ class CalendarEvent(models.Model):
         index=True,
     )
     lpc_duracion_total_min = fields.Integer(string='Duración total (min)')
+    lpc_tamano = fields.Char(
+        string='Tamaño usado',
+        help='Talla usada al agendar: Toy / Pequeño / Mediano / Grande / Gigante',
+    )
     lpc_suplementos = fields.Text(
         string='Suplementos (JSON)',
         help='Snapshot congelado: [{"codigo":"nudos","nombre":"Nudos","minutos":60,"importe":30}, ...]',

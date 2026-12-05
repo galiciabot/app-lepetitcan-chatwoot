@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Owner, Pet, Service, Trabajador, Appointment, Disponibilidad, Suplemento } from "../types";
 import { getDisponibilidad, createContact, createPet, calcularSuplementos } from "../services/odooService";
+import { getMadridDateString, getMadridNowHHMM } from "../utils/datetime";
 import { SPANISH_DOG_BREEDS, BEHAVIOR_PRESETS } from "../constants/petOptions";
 
 const SIZES = ["Toy", "Pequeño", "Mediano", "Grande", "Gigante"];
@@ -270,7 +271,8 @@ export function ManualBookingView({
   });
   const unionSlots = [...slotMap.keys()].sort();
   const especificWorker = workerMode === "especifico" ? allWorkers.find((w) => String(w.id) === String(workerId)) : undefined;
-  const visibleSlots = workerMode === "especifico" ? [...(especificWorker?.slotsInicio || [])].sort() : unionSlots;
+  const visibleSlots = (workerMode === "especifico" ? [...(especificWorker?.slotsInicio || [])].sort() : unionSlots)
+    .filter((h) => date !== getMadridDateString() || h >= getMadridNowHHMM());
 
   const duracionTotalMin = disponibilidad?.duracionTotalMin || 90;
 
@@ -322,6 +324,7 @@ export function ManualBookingView({
       setSuccess({ dogName: selectedPet.name, fecha: date, hora: time, groomer });
       setTime("");
       setSuplementosSel({});
+      setSize(selectedPet && SIZES.includes(selectedPet.size) ? selectedPet.size : "Mediano");
     } catch {
       setError("Error al crear la cita. Revisa la conexión.");
     } finally {

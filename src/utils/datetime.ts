@@ -26,3 +26,14 @@ export function getMadridTodayParts(): { year: number; month: number; day: numbe
   const p = formatToPartsMadrid(new Date());
   return { year: Number(p.year), month: Number(p.month), day: Number(p.day) };
 }
+
+export function getMadridNowHHMM(): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: MADRID_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const g = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  return `${g("hour")}:${g("minute")}`;
+}

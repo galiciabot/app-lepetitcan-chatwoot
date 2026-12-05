@@ -27,6 +27,7 @@ export interface Appointment {
   trabajadorId?: string;
   trabajadorName?: string;
   duracionTotalMin?: number;
+  tamano?: string;
   suplementos?: SuplementoLinea[];
 }
 

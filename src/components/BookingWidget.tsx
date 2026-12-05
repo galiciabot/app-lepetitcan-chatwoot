@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Appointment, Service, Owner, Disponibilidad, Trabajador } from "../types";
 import { lookupZoneByZip } from "./ClientDetailView";
 import { getDisponibilidad } from "../services/odooService";
+import { getMadridDateString, getMadridNowHHMM } from "../utils/datetime";
 import { SPANISH_DOG_BREEDS } from "../constants/petOptions";
 
 interface BookingWidgetProps {
@@ -111,7 +112,8 @@ export function BookingWidget({ onAppointmentCreated, onNavigateBack, services, 
   });
   const unionSlots = [...slotMap.keys()].sort();
   const especificWorker = workerMode === "especifico" ? allWorkers.find((w) => String(w.id) === selectedWorkerId) : undefined;
-  const visibleSlots = workerMode === "especifico" ? [...(especificWorker?.slotsInicio || [])].sort() : unionSlots;
+  const visibleSlots = (workerMode === "especifico" ? [...(especificWorker?.slotsInicio || [])].sort() : unionSlots)
+    .filter((time) => selectedDate !== getMadridDateString() || time >= getMadridNowHHMM());
   const [selectedPetIndex, setSelectedPetIndex] = useState<number>(-1);
   const [newPetName, setNewPetName] = useState<string>("");
   const [newPetBreed, setNewPetBreed] = useState<string>("");

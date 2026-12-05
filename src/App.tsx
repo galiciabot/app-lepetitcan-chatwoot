@@ -2085,6 +2085,7 @@ export default function App() {
         lpc_mascota_id: mascotaIdNum,
         lpc_estado: odooService.estadoLabelToKey(appointment.status),
         lpc_duracion_total_min: duracionTotalMin,
+        lpc_tamano: appointment.size,
         lpc_suplementos: appointment.suplementos?.length ? JSON.stringify(appointment.suplementos) : undefined,
         description: `Cliente: ${appointment.ownerName} | Tel: ${appointment.ownerPhone || ""} | Email: ${appointment.ownerEmail || ""}`,
       });
@@ -2146,6 +2147,7 @@ export default function App() {
       lpc_mascota_id: numOrFalse(appt.petId),
       lpc_estado: odooService.estadoLabelToKey(appt.status),
       lpc_duracion_total_min: duracionMin,
+      lpc_tamano: appt.size,
       lpc_suplementos: appt.suplementos?.length ? JSON.stringify(appt.suplementos) : undefined,
     };
   };
@@ -2204,7 +2206,7 @@ export default function App() {
         const disp = await odooService.getDisponibilidad({
           fecha: dateStr,
           servicioId: appt.serviceId || appt.serviceCode || 1,
-          tamano: appt.size || "Mediano",
+          tamano: appt.tamano || appt.size || "Mediano",
           trabajadorId: target.trabajadorId,
         });
         const worker = disp.trabajadores.find((w) => String(w.id) === String(target.trabajadorId));

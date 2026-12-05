@@ -558,7 +558,7 @@ export function CalendarView({
           ) : (
             filteredAppointments.map((item) => {
               const { owner, pet } = getOwnerPet(item);
-              const sizeLabel = pet?.size || item.size;
+              const sizeLabel = item.tamano || pet?.size || item.size;
               const phone = owner?.phone || item.ownerPhone || "";
               const notas = pet?.notes || "";
               const end = endTimeFrom(item.rawTime || item.time, item.duracionTotalMin);

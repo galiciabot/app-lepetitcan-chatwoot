@@ -476,6 +476,7 @@ export interface OdooAppointment {
   trabajadorName?: string;
   estado?: string;
   duracionTotalMin?: number;
+  tamano?: string;
   suplementos?: SuplementoLinea[];
   description: string;
   status?: string;
@@ -496,6 +497,7 @@ export async function createAppointment(data: {
   lpc_mascota_id?: number;
   lpc_estado?: string;
   lpc_duracion_total_min?: number;
+  lpc_tamano?: string;
   lpc_suplementos?: string;
   description?: string;
 }): Promise<any> {
@@ -511,6 +513,7 @@ export async function createAppointment(data: {
   };
   if (data.duration != null) body.duration = data.duration;
   if (data.lpc_duracion_total_min != null) body.lpc_duracion_total_min = data.lpc_duracion_total_min;
+  if (data.lpc_tamano != null) body.lpc_tamano = data.lpc_tamano;
   if (data.lpc_suplementos != null) body.lpc_suplementos = data.lpc_suplementos;
   if (data.description != null) body.description = data.description;
   return post<any>("/create-appointment", body);
@@ -527,6 +530,7 @@ export async function updateAppointment(id: number | string, data: {
   lpc_mascota_id?: number | false;
   lpc_estado?: string;
   lpc_duracion_total_min?: number;
+  lpc_tamano?: string;
   lpc_suplementos?: string;
 }): Promise<any> {
   const body: Record<string, any> = {
@@ -542,6 +546,7 @@ export async function updateAppointment(id: number | string, data: {
   };
   if (data.duration != null) body.duration = data.duration;
   if (data.lpc_duracion_total_min != null) body.lpc_duracion_total_min = data.lpc_duracion_total_min;
+  if (data.lpc_tamano != null) body.lpc_tamano = data.lpc_tamano;
   if (data.lpc_suplementos != null) body.lpc_suplementos = data.lpc_suplementos;
   return post<any>("/update-appointment", body);
 }
@@ -659,6 +664,7 @@ export function appointmentToAppointment(raw: OdooAppointment): Appointment {
     trabajadorId: raw.trabajadorId ? String(raw.trabajadorId) : undefined,
     trabajadorName: raw.trabajadorName || undefined,
     duracionTotalMin,
+    tamano: raw.tamano || undefined,
     suplementos: Array.isArray(raw.suplementos) ? raw.suplementos : undefined,
   };
 }
