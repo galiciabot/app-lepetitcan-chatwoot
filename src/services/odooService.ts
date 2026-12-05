@@ -2,6 +2,8 @@ import { Owner, Pet, Appointment, VisitHistory, OdooService, ServicioPayload, Di
 
 const BASE = import.meta.env.VITE_N8N_BASE_URL || "https://n8n-n8n-test.hmrhwx.easypanel.host/webhook";
 const APP_SECRET = import.meta.env.VITE_APP_SECRET || "HW9EASIns89jsd63nkjasA67";
+const PUBLIC_BOOKING_BASE = import.meta.env.VITE_PUBLIC_BOOKING_BASE_URL || BASE;
+const PUBLIC_BOOKING_SECRET = import.meta.env.VITE_PUBLIC_BOOKING_SECRET || "LpCn8PuB1cB0ok1ng2026X9";
 
 function headers() {
   return {
@@ -549,6 +551,35 @@ export async function updateAppointment(id: number | string, data: {
   if (data.lpc_tamano != null) body.lpc_tamano = data.lpc_tamano;
   if (data.lpc_suplementos != null) body.lpc_suplementos = data.lpc_suplementos;
   return post<any>("/update-appointment", body);
+}
+
+// ========== PUBLIC BOOKING (widget autoservicio) ==========
+
+export interface PublicBookingPayload {
+  owner: { name: string; email?: string; phone?: string; city?: string; zip?: string };
+  pet: { name: string; breed: string; size: string; behavior?: string; birthDate?: string; notes?: string };
+  servicioId: number | string;
+  fecha: string;
+  hora: string;
+  trabajadorId?: number | string | null;
+  duracionTotalMin: number;
+  tamano: string;
+  suplementos?: string;
+}
+
+export async function publicBooking(data: PublicBookingPayload): Promise<{ id?: string | number; lpc_trabajador_id?: number; partner_id?: number; mascota_id?: number }> {
+  const res = await fetch(`${PUBLIC_BOOKING_BASE}/public-booking`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Public-Booking-Key": PUBLIC_BOOKING_SECRET,
+    },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error(`POST /public-booking failed: ${res.status}`);
+  const text = await res.text();
+  if (!text || !text.trim()) return {};
+  try { return JSON.parse(text) as any; } catch { return {}; }
 }
 
 // ========== PAYMENTS ==========
