@@ -43,6 +43,13 @@ function toIso(d: Date): string {
 
 type Step = 1 | 2 | 3 | 4;
 
+const STEPS = [
+  { n: 1, label: "Servicio" },
+  { n: 2, label: "Cargos extra" },
+  { n: 3, label: "Fecha y hora" },
+  { n: 4, label: "Tus datos" },
+];
+
 export function PublicBookingWidget() {
   const [step, setStep] = useState<Step>(1);
 
@@ -172,6 +179,20 @@ export function PublicBookingWidget() {
     : 0;
   const totalEstimado = baseEstimado + importeSuplementos;
 
+  const finalBreed = dogBreed === "Otro" ? dogCustomBreed.trim() : dogBreed.trim();
+  const missingFields: string[] = [];
+  if (!ownerName.trim()) missingFields.push("nombre y apellidos");
+  if (!ownerPhone.trim()) missingFields.push("teléfono");
+  if (!dogName.trim()) missingFields.push("nombre del perro");
+  if (!finalBreed) missingFields.push("raza");
+  const canConfirm = missingFields.length === 0;
+
+  const timeHint = !time
+    ? (workerMode === "especifico" && !workerId
+      ? "Selecciona un profesional y luego una hora disponible."
+      : "Elige una hora disponible para continuar.")
+    : null;
+
   const minDate = toIso(new Date());
   const maxDateObj = new Date();
   maxDateObj.setDate(maxDateObj.getDate() + 365);
@@ -203,13 +224,12 @@ export function PublicBookingWidget() {
 
   const handleSubmit = async () => {
     setError(null);
-    const finalBreed = dogBreed === "Otro" ? dogCustomBreed.trim() : dogBreed.trim();
-    if (!ownerName.trim() || !ownerPhone.trim() || !dogName.trim() || !finalBreed) {
-      setError("Nombre, teléfono, nombre del perro y raza son obligatorios.");
-      return;
-    }
     if (!selectedService || !time) {
       setError("Selecciona servicio y una hora disponible.");
+      return;
+    }
+    if (!canConfirm) {
+      setError("Falta completar: " + missingFields.join(", ") + ".");
       return;
     }
     setSubmitting(true);
@@ -269,33 +289,28 @@ export function PublicBookingWidget() {
       </div>
 
       {/* Steps indicator */}
-      <div className="flex items-center justify-between text-[10px] font-bold text-outline-variant max-w-md">
-        {[
-          { n: 1, label: "Servicio" },
-          { n: 2, label: "Fecha y hora" },
-          { n: 3, label: "Tus datos" },
-          { n: 4, label: "Confirmado" },
-        ].map((s, i) => (
+      <div className="flex items-center justify-between text-[10px] font-bold text-outline-variant max-w-xl">
+        {STEPS.map((s, i) => (
           <React.Fragment key={s.n}>
-            <div className={`flex items-center gap-1.5 ${step >= s.n ? "text-primary" : ""}`}>
+            <div className={`flex items-center gap-1.5 shrink-0 ${step >= s.n ? "text-primary" : ""}`}>
               <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${step >= s.n ? "bg-primary text-white" : "bg-outline/20 text-on-surface"}`}>{s.n}</span>
               <span className="hidden sm:inline">{s.label}</span>
             </div>
-            {i < 3 && <span className="h-px flex-1 bg-outline-variant/20 mx-2"></span>}
+            {i < STEPS.length - 1 && <span className="h-px flex-1 bg-outline-variant/20 mx-2"></span>}
           </React.Fragment>
         ))}
       </div>
 
       {/* Success */}
       {success && (
-        <div className="bg-[#e6f4ea] border border-[#34a853]/20 p-5 rounded-2xl text-left">
+        <div className="bg-[#e6f4ea] border border-[#34a853]/20 p-6 rounded-2xl text-left">
           <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-full bg-[#34a853]/10 flex items-center justify-center shrink-0 text-[#137333]">
-              <span className="material-symbols-outlined text-lg">check_circle</span>
+            <div className="w-10 h-10 rounded-full bg-[#34a853]/10 flex items-center justify-center shrink-0 text-[#137333]">
+              <span className="material-symbols-outlined text-xl">check_circle</span>
             </div>
             <div>
-              <h4 className="text-[12px] font-extrabold text-[#137333] uppercase tracking-wider">Cita registrada</h4>
-              <p className="text-[12px] text-[#137333]/90 leading-tight mt-0.5">
+              <h4 className="text-[13px] font-extrabold text-[#137333] uppercase tracking-wider">Cita registrada</h4>
+              <p className="text-[12px] text-[#137333]/90 leading-tight mt-1">
                 La cita de <strong>{success.dogName}</strong> quedó solicitada para el <strong>{success.fecha}</strong> a las <strong>{success.hora}</strong>. Te confirmaremos por teléfono o WhatsApp.
               </p>
             </div>
@@ -309,250 +324,85 @@ export function PublicBookingWidget() {
         </div>
       )}
 
-      {/* STEP 1: Service + size */}
-      {step === 1 && (
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
-              Tamaño de tu perro
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {SIZES.map((sz) => (
-                <button
-                  key={sz}
-                  onClick={() => setSize(sz)}
-                  className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
-                    size === sz ? "bg-primary text-white border-primary" : "bg-white border-outline-variant/25 hover:border-outline-variant/60 text-on-surface"
-                  }`}
-                >
-                  <span className="font-bold block text-xs">{sz}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
-              Elige el servicio
-            </label>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {services.map((srv) => {
-                const selected = selectedServiceId === srv.id;
-                const p = srv.pricing[size] || srv.pricing["Pequeño"];
-                return (
-                  <button
-                    key={srv.id}
-                    onClick={() => setSelectedServiceId(srv.id)}
-                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                      selected ? "bg-white border-primary" : "bg-white/50 border-outline-variant/25 hover:border-outline-variant/60"
-                    }`}
-                  >
-                    <div className="flex justify-between items-start gap-2">
-                      <h4 className="font-serif text-[15px] font-bold text-primary leading-tight">{srv.title}</h4>
-                      <span className="text-xs font-bold text-primary font-mono bg-ivory-base px-2.5 py-1 rounded-full border border-outline-variant/15 shrink-0">
-                        {p?.priceDisp}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-on-surface-variant leading-relaxed mt-1.5">{srv.desc}</p>
-                    <div className="flex items-center gap-1 text-[10px] font-bold text-outline uppercase mt-2">
-                      <span className="material-symbols-outlined text-xs">schedule</span>
-                      <span>{p?.durationDisp} aprox.</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex justify-end pt-2 border-t border-outline-variant/10">
-            <button
-              onClick={() => setStep(2)}
-              className="px-8 py-3 bg-primary text-white font-sans text-xs font-bold rounded-full hover:bg-primary/95 uppercase tracking-widest cursor-pointer"
-            >
-              Continuar
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 2: Date + time */}
-      {step === 2 && (
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
-              ¿Quién te atiende?
-            </label>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setWorkerMode("cualquiera")}
-                className={`px-4 py-2 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${workerMode === "cualquiera" ? "bg-primary text-white border-primary" : "bg-white text-on-surface-variant border-outline-variant/25 hover:border-primary/40"}`}
-              >
-                Cualquier disponible
-              </button>
-              <button
-                onClick={() => setWorkerMode("especifico")}
-                className={`px-4 py-2 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${workerMode === "especifico" ? "bg-primary text-white border-primary" : "bg-white text-on-surface-variant border-outline-variant/25 hover:border-primary/40"}`}
-              >
-                Profesional específico
-              </button>
-            </div>
-            {workerMode === "especifico" && (
-              <select
-                value={workerId}
-                onChange={(e) => setWorkerId(e.target.value)}
-                className="w-full md:max-w-sm px-4 py-2.5 border border-outline-variant rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary"
-              >
-                <option value="">— Elige profesional —</option>
-                {activeTrabajadores.map((t) => (
-                  <option key={t.id} value={t.id}>{t.nombre}</option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
-              Día
-            </label>
-            <input
-              type="date"
-              value={date}
-              min={minDate}
-              max={maxDate}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full md:max-w-xs px-4 py-2.5 border border-outline-variant rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary"
-            />
-            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mt-2">
-              {upcomingDays.map((day) => (
-                <button
-                  key={day.date}
-                  onClick={() => setDate(day.date)}
-                  className={`p-2.5 rounded-2xl border flex flex-col items-center gap-0.5 transition-all cursor-pointer ${
-                    date === day.date ? "bg-primary border-primary text-white" : "bg-white border-outline-variant/20 hover:border-outline-variant/50 text-on-surface"
-                  }`}
-                >
-                  <span className="text-[9px] uppercase tracking-wider font-bold opacity-80">{day.label}</span>
-                  <span className="text-base font-mono font-bold leading-none">{day.num}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
-              Hora disponible
-            </label>
-            {loadingDisp ? (
-              <p className="text-xs text-outline italic pl-1">Consultando disponibilidad real…</p>
-            ) : visibleSlots.length === 0 ? (
-              <p className="text-xs text-warm-terracotta pl-1">
-                {workerMode === "especifico" && !workerId ? "Selecciona un profesional para ver sus horas." : "No hay horas disponibles para esta fecha."}
-              </p>
-            ) : (
-              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-                {visibleSlots.map((h) => {
-                  const selected = time === h;
-                  const freeNames = workerMode === "cualquiera" ? (slotMap.get(h) || []) : [];
-                  return (
+      {!success && (
+        <>
+          {/* STEP 1: Service + size */}
+          {step === 1 && (
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
+                  Tamaño de tu perro
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {SIZES.map((sz) => (
                     <button
-                      key={h}
-                      onClick={() => setTime(h)}
-                      className={`py-2 px-1 rounded-xl border text-center font-mono text-xs font-semibold transition-all cursor-pointer ${
-                        selected ? "bg-secondary text-white border-secondary" : "bg-white border-outline-variant/15 hover:border-outline-variant/40 text-on-surface-variant"
+                      key={sz}
+                      onClick={() => setSize(sz)}
+                      className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
+                        size === sz ? "bg-primary text-white border-primary" : "bg-white border-outline-variant/25 hover:border-outline-variant/60 text-on-surface"
                       }`}
                     >
-                      {h}
-                      {workerMode === "cualquiera" && freeNames.length > 0 && (
-                        <span className="block text-[7px] font-sans font-bold opacity-70 mt-0.5">{freeNames.map((n) => n.split(" ")[0]).join(" · ")}</span>
-                      )}
+                      <span className="font-bold block text-xs">{sz}</span>
                     </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="flex justify-between items-center pt-2 border-t border-outline-variant/10">
-            <button
-              onClick={() => setStep(1)}
-              className="px-6 py-3 bg-white hover:bg-surface-container border border-outline-variant/30 text-primary text-xs font-bold rounded-full cursor-pointer"
-            >
-              Atrás
-            </button>
-            <button
-              onClick={() => setStep(3)}
-              disabled={!time}
-              className="px-8 py-3 bg-primary text-white text-xs font-bold rounded-full uppercase tracking-widest cursor-pointer hover:bg-primary/95 disabled:bg-outline/60 disabled:cursor-not-allowed"
-            >
-              Continuar
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 3: owner + dog + supplements */}
-      {step === 3 && (
-        <div className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Owner */}
-            <div className="bg-white/80 p-5 rounded-3xl border border-outline-variant/20 space-y-3">
-              <h4 className="font-serif text-xs font-extrabold text-secondary uppercase tracking-wider border-b border-outline-variant/10 pb-2">
-                Tus datos
-              </h4>
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-on-surface pl-1">Nombre y apellidos *</label>
-                <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Ej. Clara Maldonado" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-on-surface pl-1">Teléfono *</label>
-                <input value={ownerPhone} onChange={(e) => setOwnerPhone(e.target.value)} placeholder="Ej. +34 612901234" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-on-surface pl-1">Email</label>
-                <input type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} placeholder="cliente@dominio.com" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-on-surface pl-1">Ciudad</label>
-                  <input value={ownerCity} onChange={(e) => setOwnerCity(e.target.value)} placeholder="Ej. Narón" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                  ))}
                 </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-on-surface pl-1">C.P.</label>
-                  <input value={ownerZip} onChange={(e) => setOwnerZip(e.target.value)} placeholder="15570" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
+                  Elige el servicio
+                </label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {services.map((srv) => {
+                    const selected = selectedServiceId === srv.id;
+                    const p = srv.pricing[size] || srv.pricing["Pequeño"];
+                    return (
+                      <button
+                        key={srv.id}
+                        onClick={() => setSelectedServiceId(srv.id)}
+                        className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                          selected ? "bg-white border-primary" : "bg-white/50 border-outline-variant/25 hover:border-outline-variant/60"
+                        }`}
+                      >
+                        <div className="flex justify-between items-start gap-2">
+                          <h4 className="font-serif text-[15px] font-bold text-primary leading-tight">{srv.title}</h4>
+                          <span className="text-xs font-bold text-primary font-mono bg-ivory-base px-2.5 py-1 rounded-full border border-outline-variant/15 shrink-0">
+                            {p?.priceDisp}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-on-surface-variant leading-relaxed mt-1.5">{srv.desc}</p>
+                        <div className="flex items-center gap-1 text-[10px] font-bold text-outline uppercase mt-2">
+                          <span className="material-symbols-outlined text-xs">schedule</span>
+                          <span>{p?.durationDisp} aprox.</span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-outline-variant/10">
+                <button
+                  onClick={() => setStep(2)}
+                  className="px-8 py-3 bg-primary text-white font-sans text-xs font-bold rounded-full hover:bg-primary/95 uppercase tracking-widest cursor-pointer"
+                >
+                  Continuar
+                </button>
               </div>
             </div>
+          )}
 
-            {/* Dog */}
-            <div className="bg-white/80 p-5 rounded-3xl border border-outline-variant/20 space-y-3">
-              <h4 className="font-serif text-xs font-extrabold text-secondary uppercase tracking-wider border-b border-outline-variant/10 pb-2">
-                Ficha del peludo
-              </h4>
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-on-surface pl-1">Nombre del perro *</label>
-                <input value={dogName} onChange={(e) => setDogName(e.target.value)} placeholder="Ej. Max" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-on-surface pl-1">Raza *</label>
-                <select value={dogBreed} onChange={(e) => setDogBreed(e.target.value)} className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary">
-                  {SPANISH_DOG_BREEDS.map((b) => <option key={b} value={b}>{b}</option>)}
-                  <option value="Otro">Otro</option>
-                </select>
-                {dogBreed === "Otro" && (
-                  <input value={dogCustomBreed} onChange={(e) => setDogCustomBreed(e.target.value)} placeholder="Escribe la raza…" className="w-full mt-1.5 px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
-                )}
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-on-surface pl-1">Tamaño</label>
-                <div className="px-4 py-2 border border-outline-variant/30 rounded-full text-xs text-on-surface bg-ivory-base/60 font-semibold">{size}</div>
-              </div>
-
-              {/* Supplements */}
-              {activeSuplementos.length > 0 && (
-                <div className="space-y-2 pt-1">
-                  <label className="text-[11px] font-bold text-primary uppercase tracking-wider block pl-1">
-                    Cargos extra (opcional)
+          {/* STEP 2: Supplements */}
+          {step === 2 && (
+            <div className="space-y-5">
+              {activeSuplementos.length > 0 ? (
+                <div className="space-y-2">
+                  <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
+                    ¿Quieres añadir algo extra? (opcional)
                   </label>
+                  <p className="text-[11px] text-on-surface-variant pl-1">
+                    Algunos cargos añaden tiempo a la cita: lo tendremos en cuenta para reservar tu hora.
+                  </p>
                   <div className="grid grid-cols-1 gap-2">
                     {activeSuplementos.map((sup) => {
                       const sId = String(sup.id);
@@ -598,47 +448,258 @@ export function PublicBookingWidget() {
                       );
                     })}
                   </div>
+                  {(ajustesMin > 0 || importeSuplementos > 0) && (
+                    <p className="text-[11px] font-bold text-secondary pl-1">
+                      Tiempo extra: +{ajustesMin} min · Importe extra: +{importeSuplementos}€
+                    </p>
+                  )}
                 </div>
+              ) : (
+                <p className="text-xs text-on-surface-variant pl-1">No hay cargos extra disponibles.</p>
               )}
-            </div>
-          </div>
 
-          {/* Summary */}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-ivory-base/70 rounded-2xl px-4 py-3 border border-outline-variant/15 text-xs">
-            <span className="flex items-center gap-1.5 text-on-surface-variant">
-              <span className="material-symbols-outlined text-[16px] text-secondary">event</span>
-              {selectedService?.title} · {date} · {time}
-            </span>
-            <span className="flex items-center gap-1.5 text-on-surface-variant">
-              <span className="material-symbols-outlined text-[16px] text-secondary">schedule</span>
-              Duración: <b className="font-mono font-bold text-primary">{duracionTotalMin} min</b>
-            </span>
-            <span className="flex items-center gap-1.5 text-on-surface-variant">
-              <span className="material-symbols-outlined text-[16px] text-secondary">euro</span>
-              Importe estimado: <b className="font-mono font-bold text-primary">{totalEstimado.toFixed(2)} €</b>
-            </span>
-          </div>
-
-          {error && (
-            <div className="text-xs font-semibold text-warm-terracotta bg-warm-terracotta/5 px-4 py-2.5 rounded-xl border border-warm-terracotta/15 flex items-center gap-2">
-              <span className="material-symbols-outlined text-sm shrink-0">error</span>
-              <span>{error}</span>
+              <div className="flex justify-between items-center pt-2 border-t border-outline-variant/10">
+                <button
+                  onClick={() => setStep(1)}
+                  className="px-6 py-3 bg-white hover:bg-surface-container border border-outline-variant/30 text-primary text-xs font-bold rounded-full cursor-pointer"
+                >
+                  Atrás
+                </button>
+                <button
+                  onClick={() => setStep(3)}
+                  className="px-8 py-3 bg-primary text-white text-xs font-bold rounded-full uppercase tracking-widest cursor-pointer hover:bg-primary/95"
+                >
+                  Continuar
+                </button>
+              </div>
             </div>
           )}
 
-          <div className="flex justify-between items-center pt-2 border-t border-outline-variant/10">
-            <button onClick={() => setStep(2)} className="px-6 py-3 bg-white hover:bg-surface-container border border-outline-variant/30 text-primary text-xs font-bold rounded-full cursor-pointer">
-              Atrás
-            </button>
-            <button
-              onClick={handleSubmit}
-              disabled={submitting || !time}
-              className="px-8 py-3 bg-secondary text-white text-xs font-bold rounded-full uppercase tracking-widest cursor-pointer disabled:bg-outline hover:bg-secondary/95"
-            >
-              {submitting ? "Agendando…" : "Confirmar cita"}
-            </button>
-          </div>
-        </div>
+          {/* STEP 3: Date + time */}
+          {step === 3 && (
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
+                  ¿Quién te atiende?
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setWorkerMode("cualquiera")}
+                    className={`px-4 py-2 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${workerMode === "cualquiera" ? "bg-primary text-white border-primary" : "bg-white text-on-surface-variant border-outline-variant/25 hover:border-primary/40"}`}
+                  >
+                    Cualquier disponible
+                  </button>
+                  <button
+                    onClick={() => setWorkerMode("especifico")}
+                    className={`px-4 py-2 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${workerMode === "especifico" ? "bg-primary text-white border-primary" : "bg-white text-on-surface-variant border-outline-variant/25 hover:border-primary/40"}`}
+                  >
+                    Profesional específico
+                  </button>
+                </div>
+                {workerMode === "especifico" && (
+                  <select
+                    value={workerId}
+                    onChange={(e) => setWorkerId(e.target.value)}
+                    className="w-full md:max-w-sm px-4 py-2.5 border border-outline-variant rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary"
+                  >
+                    <option value="">— Elige profesional —</option>
+                    {activeTrabajadores.map((t) => (
+                      <option key={t.id} value={t.id}>{t.nombre}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
+                  Día
+                </label>
+                <input
+                  type="date"
+                  value={date}
+                  min={minDate}
+                  max={maxDate}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full md:max-w-xs px-4 py-2.5 border border-outline-variant rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary"
+                />
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mt-2">
+                  {upcomingDays.map((day) => (
+                    <button
+                      key={day.date}
+                      onClick={() => setDate(day.date)}
+                      className={`p-2.5 rounded-2xl border flex flex-col items-center gap-0.5 transition-all cursor-pointer ${
+                        date === day.date ? "bg-primary border-primary text-white" : "bg-white border-outline-variant/20 hover:border-outline-variant/50 text-on-surface"
+                      }`}
+                    >
+                      <span className="text-[9px] uppercase tracking-wider font-bold opacity-80">{day.label}</span>
+                      <span className="text-base font-mono font-bold leading-none">{day.num}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-extrabold text-[#755848] uppercase tracking-wider block pl-1">
+                  Hora disponible
+                </label>
+                {loadingDisp ? (
+                  <p className="text-xs text-outline italic pl-1">Consultando disponibilidad real…</p>
+                ) : visibleSlots.length === 0 ? (
+                  <p className="text-xs text-warm-terracotta pl-1">
+                    {workerMode === "especifico" && !workerId ? "Selecciona un profesional para ver sus horas." : "No hay horas disponibles para esta fecha."}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                    {visibleSlots.map((h) => {
+                      const selected = time === h;
+                      const freeNames = workerMode === "cualquiera" ? (slotMap.get(h) || []) : [];
+                      return (
+                        <button
+                          key={h}
+                          onClick={() => setTime(h)}
+                          className={`py-2 px-1 rounded-xl border text-center font-mono text-xs font-semibold transition-all cursor-pointer ${
+                            selected ? "bg-secondary text-white border-secondary" : "bg-white border-outline-variant/15 hover:border-outline-variant/40 text-on-surface-variant"
+                          }`}
+                        >
+                          {h}
+                          {workerMode === "cualquiera" && freeNames.length > 0 && (
+                            <span className="block text-[7px] font-sans font-bold opacity-70 mt-0.5">{freeNames.map((n) => n.split(" ")[0]).join(" · ")}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 text-xs text-on-surface-variant pl-1">
+                <span className="material-symbols-outlined text-[16px] text-secondary">schedule</span>
+                Duración de la cita: <b className="font-mono font-bold text-primary">{duracionTotalMin} min</b>
+              </div>
+
+              <div className="flex justify-between items-center pt-2 border-t border-outline-variant/10">
+                <button
+                  onClick={() => setStep(2)}
+                  className="px-6 py-3 bg-white hover:bg-surface-container border border-outline-variant/30 text-primary text-xs font-bold rounded-full cursor-pointer"
+                >
+                  Atrás
+                </button>
+                <div className="flex flex-col items-end gap-1">
+                  <button
+                    onClick={() => setStep(4)}
+                    disabled={!time}
+                    className="px-8 py-3 bg-primary text-white text-xs font-bold rounded-full uppercase tracking-widest cursor-pointer hover:bg-primary/95 disabled:bg-outline/60 disabled:cursor-not-allowed"
+                  >
+                    Continuar
+                  </button>
+                  {timeHint && <p className="text-[11px] font-semibold text-warm-terracotta pr-1">{timeHint}</p>}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4: owner + dog */}
+          {step === 4 && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Owner */}
+                <div className="bg-white/80 p-5 rounded-3xl border border-outline-variant/20 space-y-3">
+                  <h4 className="font-serif text-xs font-extrabold text-secondary uppercase tracking-wider border-b border-outline-variant/10 pb-2">
+                    Tus datos
+                  </h4>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-on-surface pl-1">Nombre y apellidos *</label>
+                    <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Ej. Clara Maldonado" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-on-surface pl-1">Teléfono *</label>
+                    <input value={ownerPhone} onChange={(e) => setOwnerPhone(e.target.value)} placeholder="Ej. +34 612901234" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-on-surface pl-1">Email</label>
+                    <input type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} placeholder="cliente@dominio.com" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold text-on-surface pl-1">Ciudad</label>
+                      <input value={ownerCity} onChange={(e) => setOwnerCity(e.target.value)} placeholder="Ej. Narón" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold text-on-surface pl-1">C.P.</label>
+                      <input value={ownerZip} onChange={(e) => setOwnerZip(e.target.value)} placeholder="15570" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dog */}
+                <div className="bg-white/80 p-5 rounded-3xl border border-outline-variant/20 space-y-3">
+                  <h4 className="font-serif text-xs font-extrabold text-secondary uppercase tracking-wider border-b border-outline-variant/10 pb-2">
+                    Ficha del peludo
+                  </h4>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-on-surface pl-1">Nombre del perro *</label>
+                    <input value={dogName} onChange={(e) => setDogName(e.target.value)} placeholder="Ej. Max" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-on-surface pl-1">Raza *</label>
+                    <select value={dogBreed} onChange={(e) => setDogBreed(e.target.value)} className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface bg-white focus:outline-none focus:border-primary">
+                      {SPANISH_DOG_BREEDS.map((b) => <option key={b} value={b}>{b}</option>)}
+                      <option value="Otro">Otro</option>
+                    </select>
+                    {dogBreed === "Otro" && (
+                      <input value={dogCustomBreed} onChange={(e) => setDogCustomBreed(e.target.value)} placeholder="Escribe la raza…" className="w-full mt-1.5 px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-on-surface pl-1">Tamaño</label>
+                    <div className="px-4 py-2 border border-outline-variant/30 rounded-full text-xs text-on-surface bg-ivory-base/60 font-semibold">{size}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Summary */}
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-ivory-base/70 rounded-2xl px-4 py-3 border border-outline-variant/15 text-xs">
+                <span className="flex items-center gap-1.5 text-on-surface-variant">
+                  <span className="material-symbols-outlined text-[16px] text-secondary">event</span>
+                  {selectedService?.title} · {date} · {time}
+                </span>
+                <span className="flex items-center gap-1.5 text-on-surface-variant">
+                  <span className="material-symbols-outlined text-[16px] text-secondary">schedule</span>
+                  Duración: <b className="font-mono font-bold text-primary">{duracionTotalMin} min</b>
+                </span>
+                <span className="flex items-center gap-1.5 text-on-surface-variant">
+                  <span className="material-symbols-outlined text-[16px] text-secondary">euro</span>
+                  Importe estimado: <b className="font-mono font-bold text-primary">{totalEstimado.toFixed(2)} €</b>
+                </span>
+              </div>
+
+              {error && (
+                <div className="text-xs font-semibold text-warm-terracotta bg-warm-terracotta/5 px-4 py-2.5 rounded-xl border border-warm-terracotta/15 flex items-center gap-2">
+                  <span className="material-symbols-outlined text-sm shrink-0">error</span>
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center pt-2 border-t border-outline-variant/10">
+                <button onClick={() => setStep(3)} className="px-6 py-3 bg-white hover:bg-surface-container border border-outline-variant/30 text-primary text-xs font-bold rounded-full cursor-pointer">
+                  Atrás
+                </button>
+                <div className="flex flex-col items-end gap-1">
+                  <button
+                    onClick={handleSubmit}
+                    disabled={submitting || !canConfirm}
+                    className="px-8 py-3 bg-secondary text-white text-xs font-bold rounded-full uppercase tracking-widest cursor-pointer disabled:bg-outline disabled:cursor-not-allowed hover:bg-secondary/95"
+                  >
+                    {submitting ? "Agendando…" : "Confirmar cita"}
+                  </button>
+                  {missingFields.length > 0 && (
+                    <p className="text-[11px] font-semibold text-warm-terracotta pr-1">Falta completar: {missingFields.join(", ")}.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
