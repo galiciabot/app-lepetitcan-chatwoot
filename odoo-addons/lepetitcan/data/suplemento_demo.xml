@@ -4,6 +4,7 @@
         <record id="lpc_sup_nudos" model="lepetitcan.suplemento">
             <field name="name">Nudos</field>
             <field name="codigo">nudos</field>
+            <field name="descripcion">Desenredado intensivo de nudos y enredos. Se factura por hora de trabajo extra.</field>
             <field name="categoria">operativo</field>
             <field name="modo_tiempo">por_tramo</field>
             <field name="tramo_min">60</field>
@@ -14,6 +15,7 @@
         <record id="lpc_sup_comportamiento" model="lepetitcan.suplemento">
             <field name="name">Comportamiento difícil</field>
             <field name="codigo">comportamiento</field>
+            <field name="descripcion">Recargo por perros nerviosos, agresivos o que necesitan manejo especial. Se factura por cada 30 min extra.</field>
             <field name="categoria">operativo</field>
             <field name="modo_tiempo">por_tramo</field>
             <field name="tramo_min">30</field>
@@ -24,6 +26,7 @@
         <record id="lpc_sup_senior" model="lepetitcan.suplemento">
             <field name="name">Senior / anciano</field>
             <field name="codigo">senior</field>
+            <field name="descripcion">Atención más lenta y delicada para perros mayores o con movilidad reducida.</field>
             <field name="categoria">cuidado_especial</field>
             <field name="modo_tiempo">fijo_por_tamano</field>
             <field name="duracion_por_tamano">{"Toy":5,"Pequeño":10,"Mediano":10,"Grande":15,"Gigante":15}</field>
@@ -33,6 +36,7 @@
         <record id="lpc_sup_lazo" model="lepetitcan.suplemento">
             <field name="name">Lazo de adorno</field>
             <field name="codigo">lazo</field>
+            <field name="descripcion">Accesorio decorativo de lazo o moño de gala para el acabado del corte.</field>
             <field name="categoria">estetico</field>
             <field name="modo_tiempo">ninguno</field>
             <field name="modo_precio">fijo</field>

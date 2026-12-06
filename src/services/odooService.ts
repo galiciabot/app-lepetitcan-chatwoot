@@ -375,6 +375,7 @@ export async function getSuplementos(): Promise<Suplemento[]> {
     id: String(s.id),
     codigo: s.codigo || "",
     name: s.name || "",
+    descripcion: s.descripcion || "",
     categoria: s.categoria || "operativo",
     modoTiempo: s.modoTiempo || "ninguno",
     duracionPorTamano: s.duracionPorTamano || "",

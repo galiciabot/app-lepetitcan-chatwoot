@@ -8,6 +8,10 @@ class LpcSuplemento(models.Model):
 
     name = fields.Char(string='Nombre', required=True)
     codigo = fields.Char(string='Código', required=True, index=True)
+    descripcion = fields.Text(
+        string='Descripción',
+        help='Explicación para el cliente (se muestra en el widget público).',
+    )
     categoria = fields.Selection(
         [
             ('operativo', 'Recargo operativo'),

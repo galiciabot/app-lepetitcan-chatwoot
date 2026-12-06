@@ -79,6 +79,7 @@ export interface Suplemento {
   id: string;
   codigo: string;
   name: string;
+  descripcion?: string;
   categoria: SuplementoCategoria;
   modoTiempo: SuplementoModoTiempo;
   duracionPorTamano?: string;
@@ -95,6 +96,7 @@ export interface Suplemento {
 export interface SuplementoPayload {
   name: string;
   codigo: string;
+  descripcion: string;
   categoria: SuplementoCategoria;
   modo_tiempo: SuplementoModoTiempo;
   duracion_por_tamano: string;

@@ -227,7 +227,6 @@ export function PublicBookingWidget() {
       });
       setSuccess({ dogName: dogName.trim(), fecha: date, hora: time });
       setStep(4);
-      resetForm();
     } catch {
       setError("No se pudo confirmar la reserva. Inténtalo de nuevo en unos segundos.");
     } finally {
@@ -482,9 +481,10 @@ export function PublicBookingWidget() {
             </button>
             <button
               onClick={() => setStep(3)}
-              className="px-8 py-3 bg-primary text-white text-xs font-bold rounded-full uppercase tracking-widest cursor-pointer hover:bg-primary/95"
+              disabled={!time}
+              className="px-8 py-3 bg-primary text-white text-xs font-bold rounded-full uppercase tracking-widest cursor-pointer hover:bg-primary/95 disabled:bg-outline/60 disabled:cursor-not-allowed"
             >
-              Datos del peludo
+              Continuar
             </button>
           </div>
         </div>
@@ -544,9 +544,7 @@ export function PublicBookingWidget() {
               </div>
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-on-surface pl-1">Tamaño</label>
-                <select value={size} onChange={(e) => setSize(e.target.value as Size)} className="w-full px-4 py-2 border border-outline-variant bg-white rounded-full text-xs text-on-surface focus:outline-none focus:border-primary">
-                  {SIZES.map((sz) => <option key={sz} value={sz}>{sz}</option>)}
-                </select>
+                <div className="px-4 py-2 border border-outline-variant/30 rounded-full text-xs text-on-surface bg-ivory-base/60 font-semibold">{size}</div>
               </div>
 
               {/* Supplements */}
@@ -576,7 +574,10 @@ export function PublicBookingWidget() {
                           />
                           <div className="flex-1 min-w-0">
                             <span className="block text-xs font-bold text-on-surface">{sup.name}</span>
-                            <span className="block text-[10px] text-outline">
+                            {sup.descripcion ? (
+                              <span className="block text-[10px] text-on-surface-variant leading-snug mt-0.5">{sup.descripcion}</span>
+                            ) : null}
+                            <span className="block text-[10px] text-outline mt-0.5">
                               {esTramo
                                 ? `Cada ${sup.tramoMin} min = ${sup.precioPorTramo}€`
                                 : sup.modoPrecio === "fijo"

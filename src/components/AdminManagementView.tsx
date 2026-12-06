@@ -269,6 +269,7 @@ export function AdminManagementView({
   const [suplementoForm, setSuplementoForm] = useState<{
     name: string;
     codigo: string;
+    descripcion: string;
     categoria: SuplementoCategoria;
     precioTipo: SuplementoModoPrecio;
     precioFijo: number;
@@ -284,6 +285,7 @@ export function AdminManagementView({
   }>({
     name: "",
     codigo: "",
+    descripcion: "",
     categoria: "operativo",
     precioTipo: "fijo",
     precioFijo: 0,
@@ -323,6 +325,7 @@ export function AdminManagementView({
     return {
       name: s.name,
       codigo: s.codigo,
+      descripcion: s.descripcion || "",
       categoria: s.categoria || "operativo",
       precioTipo: s.modoPrecio,
       precioFijo: s.precioFijo || 0,
@@ -343,6 +346,7 @@ export function AdminManagementView({
     setSuplementoForm({
       name: "",
       codigo: "",
+      descripcion: "",
       categoria: "operativo",
       precioTipo: "fijo",
       precioFijo: 0,
@@ -380,6 +384,7 @@ export function AdminManagementView({
     return {
       name: suplementoForm.name,
       codigo: suplementoForm.codigo || slugify(suplementoForm.name),
+      descripcion: suplementoForm.descripcion,
       categoria: suplementoForm.categoria,
       modo_tiempo: modoTiempo,
       duracion_por_tamano: JSON.stringify(duraciones),
@@ -1522,6 +1527,18 @@ db.collection("configs").doc("integrations").onSnapshot(snap => {
                     onChange={(e) => setSuplementoForm((f) => ({ ...f, name: e.target.value }))}
                     placeholder="Ej: Nudos"
                     className="w-full px-4 py-2.5 border border-outline-variant/40 rounded-full text-xs text-on-surface focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                {/* Descripción */}
+                <div>
+                  <label className="text-[10px] font-bold text-outline uppercase tracking-wider block mb-1">Descripción (se muestra al cliente)</label>
+                  <textarea
+                    value={suplementoForm.descripcion}
+                    onChange={(e) => setSuplementoForm((f) => ({ ...f, descripcion: e.target.value }))}
+                    placeholder="Ej: Desenredado intensivo de nudos y enredos. Se factura por hora de trabajo extra."
+                    rows={2}
+                    className="w-full px-4 py-2.5 border border-outline-variant/40 rounded-2xl text-xs text-on-surface focus:outline-none focus:border-primary resize-none"
                   />
                 </div>
 
