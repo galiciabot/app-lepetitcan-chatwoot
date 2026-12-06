@@ -50,6 +50,25 @@ const STEPS = [
   { n: 4, label: "Tus datos" },
 ];
 
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const ZIP_RE = /^\d{5}$/;
+
+function digitsOnly(s: string): string {
+  return s.replace(/[^0-9]/g, "");
+}
+function identityOnly(s: string): string {
+  return s.replace(/[^\p{L}\p{M}\s'’\-]/gu, "");
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start gap-2 text-on-surface-variant">
+      <span className="text-[10px] font-bold uppercase tracking-wider text-outline shrink-0 w-[92px] pt-px">{label}</span>
+      <span className="font-semibold text-on-surface leading-snug">{value}</span>
+    </div>
+  );
+}
+
 export function PublicBookingWidget() {
   const [step, setStep] = useState<Step>(1);
 
@@ -77,9 +96,11 @@ export function PublicBookingWidget() {
   const [time, setTime] = useState<string>("");
   const [disponibilidad, setDisponibilidad] = useState<Disponibilidad | null>(null);
   const [loadingDisp, setLoadingDisp] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   // Owner + dog + supplements
   const [ownerName, setOwnerName] = useState("");
+  const [ownerCountryCode, setOwnerCountryCode] = useState("34");
   const [ownerPhone, setOwnerPhone] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerCity, setOwnerCity] = useState("");
@@ -156,7 +177,7 @@ export function PublicBookingWidget() {
       .catch(() => { if (!cancelled) setDisponibilidad(null); })
       .finally(() => { if (!cancelled) setLoadingDisp(false); });
     return () => { cancelled = true; };
-  }, [date, selectedService, size, workerMode, workerId, servicioIdNum, ajustesMin]);
+  }, [date, selectedService, size, workerMode, workerId, servicioIdNum, ajustesMin, refreshKey]);
 
   const allWorkers = disponibilidad?.trabajadores || [];
   const slotMap = new Map<string, string[]>();
@@ -185,7 +206,13 @@ export function PublicBookingWidget() {
   if (!ownerPhone.trim()) missingFields.push("teléfono");
   if (!dogName.trim()) missingFields.push("nombre del perro");
   if (!finalBreed) missingFields.push("raza");
-  const canConfirm = missingFields.length === 0;
+
+  const emailInvalid = !!ownerEmail.trim() && !EMAIL_RE.test(ownerEmail.trim());
+  const zipInvalid = !!ownerZip.trim() && !ZIP_RE.test(ownerZip.trim());
+  const invalidFields: string[] = [];
+  if (emailInvalid) invalidFields.push("email");
+  if (zipInvalid) invalidFields.push("C.P. (5 dígitos)");
+  const canConfirm = missingFields.length === 0 && invalidFields.length === 0;
 
   const timeHint = !time
     ? (workerMode === "especifico" && !workerId
@@ -210,16 +237,13 @@ export function PublicBookingWidget() {
   const resetForm = () => {
     setStep(1);
     setTime("");
-    setOwnerName("");
-    setOwnerPhone("");
-    setOwnerEmail("");
-    setOwnerCity("");
-    setOwnerZip("");
-    setDogName("");
-    setDogBreed("Mestizo");
-    setDogCustomBreed("");
     setSuplementosSel({});
     setError(null);
+    setSize("Mediano");
+    setSelectedServiceId(services[0]?.id || "");
+    setDate(getMadridDateString());
+    setWorkerMode("cualquiera");
+    setWorkerId("");
   };
 
   const handleSubmit = async () => {
@@ -229,13 +253,41 @@ export function PublicBookingWidget() {
       return;
     }
     if (!canConfirm) {
-      setError("Falta completar: " + missingFields.join(", ") + ".");
+      const reasons = [...missingFields];
+      if (emailInvalid) reasons.push("email no válido");
+      if (zipInvalid) reasons.push("C.P. no válido");
+      setError("Revisa los campos: " + reasons.join(", ") + ".");
       return;
     }
     setSubmitting(true);
     try {
+      if (servicioIdNum) {
+        const check = await getDisponibilidad({
+          fecha: date,
+          servicioId: servicioIdNum,
+          tamano: size,
+          trabajadorId: workerMode === "especifico" && workerId ? workerId : undefined,
+          ajustesMin,
+        });
+        let available = new Set<string>();
+        if (workerMode === "especifico") {
+          const w = (check.trabajadores || []).find((t) => String(t.id) === String(workerId));
+          available = new Set(w?.slotsInicio || []);
+        } else {
+          const union: string[] = [];
+          (check.trabajadores || []).forEach((t) => (t.slotsInicio || []).forEach((h) => union.push(h)));
+          available = new Set([...new Set(union)].sort());
+        }
+        const stillFree = date !== getMadridDateString() || time >= getMadridNowHHMM();
+        if (!available.has(time) || !stillFree) {
+          setStep(3);
+          setRefreshKey((k) => k + 1);
+          setError("Esa hora ya no está disponible (alguien la ocupó). Elige otra de la lista actualizada.");
+          return;
+        }
+      }
       await publicBooking({
-        owner: { name: ownerName.trim(), email: ownerEmail.trim(), phone: ownerPhone.trim(), city: ownerCity.trim(), zip: ownerZip.trim() },
+        owner: { name: ownerName.trim(), email: ownerEmail.trim(), phone: ownerPhone.trim(), countryCode: ownerCountryCode.trim(), city: ownerCity.trim(), zip: ownerZip.trim() },
         pet: { name: dogName.trim(), breed: finalBreed, size, behavior: "", birthDate: "", notes: "" },
         servicioId: servicioIdNum!,
         fecha: date,
@@ -556,7 +608,7 @@ export function PublicBookingWidget() {
                       return (
                         <button
                           key={h}
-                          onClick={() => setTime(h)}
+                          onClick={() => { setTime(h); setError(null); }}
                           className={`py-2 px-1 rounded-xl border text-center font-mono text-xs font-semibold transition-all cursor-pointer ${
                             selected ? "bg-secondary text-white border-secondary" : "bg-white border-outline-variant/15 hover:border-outline-variant/40 text-on-surface-variant"
                           }`}
@@ -576,6 +628,13 @@ export function PublicBookingWidget() {
                 <span className="material-symbols-outlined text-[16px] text-secondary">schedule</span>
                 Duración de la cita: <b className="font-mono font-bold text-primary">{duracionTotalMin} min</b>
               </div>
+
+              {error && (
+                <div className="text-xs font-semibold text-warm-terracotta bg-warm-terracotta/5 px-4 py-2.5 rounded-xl border border-warm-terracotta/15 flex items-center gap-2">
+                  <span className="material-symbols-outlined text-sm shrink-0">error</span>
+                  <span>{error}</span>
+                </div>
+              )}
 
               <div className="flex justify-between items-center pt-2 border-t border-outline-variant/10">
                 <button
@@ -609,24 +668,48 @@ export function PublicBookingWidget() {
                   </h4>
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-on-surface pl-1">Nombre y apellidos *</label>
-                    <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Ej. Clara Maldonado" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    <input value={ownerName} onChange={(e) => setOwnerName(identityOnly(e.target.value))} autoComplete="name" placeholder="Ej. Clara Maldonado" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-on-surface pl-1">Teléfono *</label>
-                    <input value={ownerPhone} onChange={(e) => setOwnerPhone(e.target.value)} placeholder="Ej. +34 612901234" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex items-center border border-outline-variant rounded-full pl-3 pr-1 py-2 bg-white shrink-0">
+                        <span className="text-xs text-on-surface-variant font-bold">+</span>
+                        <input
+                          inputMode="numeric"
+                          value={ownerCountryCode}
+                          onChange={(e) => setOwnerCountryCode(digitsOnly(e.target.value).slice(0, 4))}
+                          placeholder="34"
+                          aria-label="Prefijo del país"
+                          className="w-9 text-xs text-on-surface focus:outline-none bg-transparent"
+                        />
+                      </div>
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={ownerPhone}
+                        onChange={(e) => setOwnerPhone(digitsOnly(e.target.value).slice(0, 15))}
+                        placeholder="Ej. 612901234"
+                        className="flex-1 min-w-0 px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary"
+                      />
+                    </div>
+                    <p className="text-[9px] text-outline pl-1">Solo números. El <b>+</b> y el prefijo van separados; déjalo en +34 si tu número es español.</p>
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-on-surface pl-1">Email</label>
-                    <input type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} placeholder="cliente@dominio.com" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    <input type="email" inputMode="email" autoComplete="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value.trim())} placeholder="cliente@dominio.com" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    {emailInvalid && <p className="text-[10px] font-semibold text-warm-terracotta pl-1">Formato no válido: falta "@" o dominio.</p>}
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-[11px] font-bold text-on-surface pl-1">Ciudad</label>
-                      <input value={ownerCity} onChange={(e) => setOwnerCity(e.target.value)} placeholder="Ej. Narón" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                      <input value={ownerCity} onChange={(e) => setOwnerCity(identityOnly(e.target.value))} placeholder="Ej. Narón" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
                     </div>
                     <div className="space-y-1">
                       <label className="text-[11px] font-bold text-on-surface pl-1">C.P.</label>
-                      <input value={ownerZip} onChange={(e) => setOwnerZip(e.target.value)} placeholder="15570" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                      <input inputMode="numeric" value={ownerZip} onChange={(e) => setOwnerZip(digitsOnly(e.target.value).slice(0, 5))} placeholder="15570" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                      {zipInvalid && <p className="text-[10px] font-semibold text-warm-terracotta pl-1">Deben ser 5 dígitos.</p>}
                     </div>
                   </div>
                 </div>
@@ -638,7 +721,7 @@ export function PublicBookingWidget() {
                   </h4>
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-on-surface pl-1">Nombre del perro *</label>
-                    <input value={dogName} onChange={(e) => setDogName(e.target.value)} placeholder="Ej. Max" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                    <input value={dogName} onChange={(e) => setDogName(identityOnly(e.target.value))} placeholder="Ej. Max" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-on-surface pl-1">Raza *</label>
@@ -647,7 +730,7 @@ export function PublicBookingWidget() {
                       <option value="Otro">Otro</option>
                     </select>
                     {dogBreed === "Otro" && (
-                      <input value={dogCustomBreed} onChange={(e) => setDogCustomBreed(e.target.value)} placeholder="Escribe la raza…" className="w-full mt-1.5 px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                      <input value={dogCustomBreed} onChange={(e) => setDogCustomBreed(identityOnly(e.target.value))} placeholder="Escribe la raza…" className="w-full mt-1.5 px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
                     )}
                   </div>
                   <div className="space-y-1">
@@ -657,20 +740,22 @@ export function PublicBookingWidget() {
                 </div>
               </div>
 
-              {/* Summary */}
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-ivory-base/70 rounded-2xl px-4 py-3 border border-outline-variant/15 text-xs">
-                <span className="flex items-center gap-1.5 text-on-surface-variant">
-                  <span className="material-symbols-outlined text-[16px] text-secondary">event</span>
-                  {selectedService?.title} · {date} · {time}
-                </span>
-                <span className="flex items-center gap-1.5 text-on-surface-variant">
-                  <span className="material-symbols-outlined text-[16px] text-secondary">schedule</span>
-                  Duración: <b className="font-mono font-bold text-primary">{duracionTotalMin} min</b>
-                </span>
-                <span className="flex items-center gap-1.5 text-on-surface-variant">
-                  <span className="material-symbols-outlined text-[16px] text-secondary">euro</span>
-                  Importe estimado: <b className="font-mono font-bold text-primary">{totalEstimado.toFixed(2)} €</b>
-                </span>
+              {/* Summary / Review */}
+              <div className="bg-ivory-base/70 rounded-2xl px-4 py-4 border border-outline-variant/15 text-xs space-y-2">
+                <h4 className="font-serif text-xs font-extrabold text-secondary uppercase tracking-wider">Revisa tu reserva</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+                  <SummaryRow label="Servicio" value={`${selectedService?.title} · talla ${size}`} />
+                  <SummaryRow label="Fecha y hora" value={`${date} · ${time}`} />
+                  <SummaryRow label="Profesional" value={workerMode === "especifico" && workerId ? (activeTrabajadores.find((t) => String(t.id) === String(workerId))?.nombre || "Específico") : "Cualquier disponible"} />
+                  <SummaryRow label="Duración" value={`${duracionTotalMin} min`} />
+                  {suplementoLineas.length > 0 && (
+                    <SummaryRow label="Cargos extra" value={suplementoLineas.map((l) => (l.tramos ? `${l.nombre} ×${l.tramos}` : l.nombre)).join(", ")} />
+                  )}
+                  <SummaryRow label="Importe" value={`${totalEstimado.toFixed(2)} € (estimado)`} />
+                  <SummaryRow label="Cliente" value={`${ownerName.trim()} · +${ownerCountryCode} ${ownerPhone.trim()}${ownerEmail.trim() ? " · " + ownerEmail.trim() : ""}`} />
+                  <SummaryRow label="Mascota" value={`${dogName.trim()} · ${finalBreed}`} />
+                </div>
+                <p className="text-[10px] text-outline pt-1 border-t border-outline-variant/10">Verifica que todos los datos son correctos antes de confirmar. Puedes volver atrás para corregir cualquier cosa.</p>
               </div>
 
               {error && (
@@ -694,6 +779,9 @@ export function PublicBookingWidget() {
                   </button>
                   {missingFields.length > 0 && (
                     <p className="text-[11px] font-semibold text-warm-terracotta pr-1">Falta completar: {missingFields.join(", ")}.</p>
+                  )}
+                  {invalidFields.length > 0 && (
+                    <p className="text-[11px] font-semibold text-warm-terracotta pr-1">Revisa: {invalidFields.join(", ")}.</p>
                   )}
                 </div>
               </div>

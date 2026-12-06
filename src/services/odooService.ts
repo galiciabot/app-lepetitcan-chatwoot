@@ -557,7 +557,7 @@ export async function updateAppointment(id: number | string, data: {
 // ========== PUBLIC BOOKING (widget autoservicio) ==========
 
 export interface PublicBookingPayload {
-  owner: { name: string; email?: string; phone?: string; city?: string; zip?: string };
+  owner: { name: string; email?: string; phone?: string; countryCode?: string; city?: string; zip?: string };
   pet: { name: string; breed: string; size: string; behavior?: string; birthDate?: string; notes?: string };
   servicioId: number | string;
   fecha: string;
