@@ -1,4 +1,4 @@
-import { Owner, Pet, Appointment, VisitHistory, OdooService, ServicioPayload, Disponibilidad, Trabajador, Configuracion, Bloqueo, HorarioBloque, Service, ServicePricing, PrecioTamano, Suplemento, SuplementoPayload, SuplementoLinea } from "../types";
+import { Owner, Pet, Appointment, VisitHistory, OdooService, ServicioPayload, Disponibilidad, Trabajador, Configuracion, Bloqueo, HorarioBloque, Service, ServicePricing, PrecioTamano, Suplemento, SuplementoPayload, SuplementoLinea, Invoice } from "../types";
 
 const BASE = import.meta.env.VITE_N8N_BASE_URL || "https://n8n-n8n-test.hmrhwx.easypanel.host/webhook";
 const APP_SECRET = import.meta.env.VITE_APP_SECRET || "HW9EASIns89jsd63nkjasA67";
@@ -581,6 +581,54 @@ export async function publicBooking(data: PublicBookingPayload): Promise<{ id?: 
   const text = await res.text();
   if (!text || !text.trim()) return {};
   try { return JSON.parse(text) as any; } catch { return {}; }
+}
+
+// ========== INVOICES ==========
+
+export async function getInvoices(): Promise<Invoice[]> {
+  return get<Invoice[]>("/get-invoices");
+}
+
+export async function createInvoice(data: {
+  partner_id: number;
+  date: string;
+  lines: { name: string; price_unit: number }[];
+}): Promise<{ id: number; name?: string }> {
+  return post<any>("/create-invoice", data);
+}
+
+export function calculateAppointmentPrice(
+  appointment: Appointment,
+  servicios: OdooService[],
+): { basePrice: number; suplementosImporte: number; total: number; lines: { name: string; price_unit: number }[] } {
+  const lines: { name: string; price_unit: number }[] = [];
+  const size = appointment.tamano || appointment.size || "Mediano";
+  const servicio = servicios.find(s => String(s.id) === String(appointment.serviceId));
+  let basePrice = 0;
+  if (servicio) {
+    const precios = parsePrecios(servicio.precioPorTamano);
+    const pt = precios[size];
+    if (pt) {
+      if (pt.tipo === "fijo" && pt.precio) {
+        basePrice = pt.precio;
+      } else if (pt.tipo === "estimado" && pt.precio) {
+        basePrice = pt.precio;
+      } else if (pt.tipo === "rango" && pt.min) {
+        basePrice = pt.min;
+      } else if (pt.tipo === "hora" && pt.precio && appointment.duracionTotalMin) {
+        basePrice = Math.round((appointment.duracionTotalMin / 60) * pt.precio);
+      }
+    }
+  }
+  lines.push({ name: servicio?.name || appointment.service || "Servicio", price_unit: basePrice });
+  let suplementosImporte = 0;
+  const sups = appointment.suplementos || [];
+  for (const s of sups) {
+    suplementosImporte += s.importe || 0;
+    lines.push({ name: s.nombre || s.codigo, price_unit: s.importe || 0 });
+  }
+  const total = basePrice + suplementosImporte;
+  return { basePrice, suplementosImporte, total, lines };
 }
 
 // ========== PAYMENTS ==========

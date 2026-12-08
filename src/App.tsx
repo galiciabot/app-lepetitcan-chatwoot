@@ -20,6 +20,7 @@ import { LoginView } from "./components/LoginView";
 import { SuspendedView } from "./components/SuspendedView";
 import { SaaSPaymentControl } from "./components/SaaSPaymentControl";
 import { SecurityLopdView } from "./components/SecurityLopdView";
+import { BillingView } from "./components/BillingView";
 
 // Firebase imports — only Auth, no Firestore
 import { auth, googleSignIn, logoutGoogle, initAuth } from "./firebase";
@@ -2368,7 +2369,10 @@ export default function App() {
       : []),
     { id: "security_lopd", name: "Seguridad & LOPD", icon: "shield" },
     ...(session.role !== "empleado"
-      ? [{ id: "admin_management", name: "Servicios & Productos", icon: "admin_panel_settings" }]
+      ? [
+          { id: "billing", name: "Facturación", icon: "receipt" },
+          { id: "admin_management", name: "Servicios & Productos", icon: "admin_panel_settings" },
+        ]
       : []),
   ];
 
@@ -2651,6 +2655,25 @@ export default function App() {
                   onUpdateSuplemento={handleUpdateSuplemento}
                   onNavigateBack={() => setView("dashboard")}
                   userRole={session.role}
+                />
+              )
+            )}
+
+            {currentView === "billing" && (
+              session.role === "empleado" ? (
+                <div className="bg-white rounded-[2.5rem] p-8 border border-outline-variant/30 font-sans text-center max-w-md mx-auto space-y-4 shadow-sm">
+                  <span className="material-symbols-outlined text-4xl text-warm-terracotta">lock</span>
+                  <p className="font-serif text-lg font-bold">Falta de Rango</p>
+                  <p className="text-xs text-on-surface-variant">La facturación requiere rol de Administrador o Propietario.</p>
+                </div>
+              ) : (
+                <BillingView
+                  owners={owners}
+                  appointments={appointments}
+                  odooServicios={odooServicios}
+                  suplementos={suplementos}
+                  userRole={session.role}
+                  onNavigateBack={() => setView("dashboard")}
                 />
               )
             )}

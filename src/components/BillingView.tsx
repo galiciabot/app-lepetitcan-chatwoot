@@ -1,0 +1,479 @@
+import { useState } from "react";
+import { Invoice, InvoiceState, Appointment, OdooService, Owner, UserRole } from "../types";
+import { getInvoices, createInvoice, calculateAppointmentPrice } from "../services/odooService";
+
+const INVOICE_STATE_LABELS: Record<InvoiceState, string> = {
+  draft: "Borrador",
+  posted: "Validada",
+  paid: "Pagada",
+  cancel: "Anulada",
+};
+
+const INVOICE_STATE_COLORS: Record<InvoiceState, string> = {
+  draft: "text-warm-terracotta bg-warm-terracotta/10 border-warm-terracotta",
+  posted: "text-primary bg-primary/10 border-primary",
+  paid: "text-secondary bg-secondary/10 border-secondary",
+  cancel: "text-outline bg-surface-container-low border-outline",
+};
+
+interface BillingViewProps {
+  owners: Owner[];
+  appointments: Appointment[];
+  odooServicios: OdooService[];
+  suplementos: any[];
+  userRole: UserRole;
+  onNavigateBack: () => void;
+}
+
+export function BillingView({
+  owners,
+  appointments,
+  odooServicios,
+  userRole,
+  onNavigateBack,
+}: BillingViewProps) {
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [notification, setNotification] = useState<string | null>(null);
+  const [filterState, setFilterState] = useState<InvoiceState | "todas">("todas");
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [showNewInvoice, setShowNewInvoice] = useState(false);
+  const [newInvoiceStep, setNewInvoiceStep] = useState(1);
+  const [selectedClientId, setSelectedClientId] = useState<string>("");
+  const [selectedApptIds, setSelectedApptIds] = useState<string[]>([]);
+
+  const showToast = (msg: string) => {
+    setNotification(msg);
+    setTimeout(() => setNotification(null), 4000);
+  };
+
+  if (typeof window !== "undefined" && invoices.length === 0 && !loading) {
+    loadInvoices();
+  }
+
+  async function loadInvoices() {
+    setLoading(true);
+    try {
+      const list = await getInvoices();
+      setInvoices(Array.isArray(list) ? list : []);
+    } catch {
+      setInvoices([]);
+    }
+    setLoading(false);
+  }
+
+  const filteredInvoices = filterState === "todas"
+    ? invoices
+    : invoices.filter(i => i.state === filterState);
+
+  function resetNewInvoice() {
+    setNewInvoiceStep(1);
+    setSelectedClientId("");
+    setSelectedApptIds([]);
+  }
+
+  async function handleCreateInvoice() {
+    const client = owners.find(o => String(o.id) === selectedClientId);
+    if (!client) return;
+    const appts = appointments.filter(a =>
+      selectedApptIds.includes(a.id) && a.status === "Finalizada"
+    );
+    const allLines: { name: string; price_unit: number }[] = [];
+    for (const appt of appts) {
+      const { lines } = calculateAppointmentPrice(appt, odooServicios);
+      allLines.push(...lines);
+    }
+    if (!allLines.length) {
+      showToast("No hay líneas para facturar.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const result = await createInvoice({
+        partner_id: Number(client.id),
+        date: new Date().toISOString().slice(0, 10),
+        lines: allLines.filter(l => l.price_unit > 0),
+      });
+      if (result && result.id) {
+        showToast(`Factura ${result.name || `#${result.id}`} creada correctamente.`);
+      } else {
+        showToast("Factura creada.");
+      }
+      setShowNewInvoice(false);
+      resetNewInvoice();
+      loadInvoices();
+    } catch (e: any) {
+      showToast(`Error al crear factura: ${e.message || "error"}`);
+    }
+    setLoading(false);
+  }
+
+  const stateOptions: { value: InvoiceState | "todas"; label: string }[] = [
+    { value: "todas", label: "Todas" },
+    { value: "draft", label: "Borrador" },
+    { value: "posted", label: "Validada" },
+    { value: "paid", label: "Pagada" },
+  ];
+
+  const getClientName = (id: string) => {
+    const o = owners.find(x => String(x.id) === id);
+    return o?.name || id;
+  };
+
+  const formatDate = (d: string) => {
+    if (!d) return "—";
+    const parts = d.split("-");
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : d;
+  };
+
+  const getClientAppointments = () => {
+    const client = owners.find(o => String(o.id) === selectedClientId);
+    if (!client) return [];
+    return appointments.filter(a =>
+      String(a.ownerId) === String(client.id) && a.status === "Finalizada"
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Notification */}
+      {notification && (
+        <div className="fixed top-4 right-4 z-50 bg-surface-container-low rounded-2xl shadow-lg px-5 py-3 text-sm border border-outline-variant/50 animate-in fade-in">
+          <div className="flex items-center gap-3">
+            <span className="material-symbols-outlined text-base text-secondary">check_circle</span>
+            <span className="text-on-surface">{notification}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4 mb-2">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onNavigateBack}
+            className="p-2 hover:bg-surface-container rounded-full transition-colors cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-lg">arrow_back</span>
+          </button>
+          <span className="material-symbols-outlined text-2xl text-primary">receipt</span>
+          <h2 className="text-xl font-extrabold text-on-surface">Facturación</h2>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={loadInvoices}
+            className="p-2 hover:bg-surface-container rounded-full transition-colors cursor-pointer"
+            title="Refrescar"
+          >
+            <span className="material-symbols-outlined text-lg">refresh</span>
+          </button>
+          {userRole !== "empleado" && (
+            <button
+              onClick={() => { setShowNewInvoice(true); resetNewInvoice(); }}
+              className="bg-primary hover:bg-primary-dark text-white px-4 py-2.5 rounded-full font-sans text-xs font-bold shadow-sm flex items-center gap-2 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-base">add_circle</span>
+              <span>Nueva Factura</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex border-b border-outline-variant/30 mb-4 gap-2 overflow-x-auto whitespace-nowrap scrollbar-none">
+        {stateOptions.map(opt => (
+          <button
+            key={opt.value}
+            onClick={() => setFilterState(opt.value)}
+            className={`px-4 py-2 font-sans text-xs font-extrabold border-b-2 transition-all cursor-pointer shrink-0 ${
+              filterState === opt.value
+                ? "border-primary text-primary"
+                : "border-transparent text-outline hover:text-primary"
+            }`}
+          >
+            {opt.label} ({opt.value === "todas" ? invoices.length : invoices.filter(i => i.state === opt.value).length})
+          </button>
+        ))}
+      </div>
+
+      {/* Loading */}
+      {loading && invoices.length === 0 && (
+        <div className="text-center py-8 text-on-surface-variant">Cargando facturas...</div>
+      )}
+
+      {/* Empty state */}
+      {!loading && filteredInvoices.length === 0 && (
+        <div className="text-center py-12">
+          <span className="material-symbols-outlined text-4xl text-outline block mb-4">receipt</span>
+          <p className="text-on-surface-variant text-sm">No hay facturas en esta categoría.</p>
+          {userRole !== "empleado" && (
+            <button
+              onClick={() => { setShowNewInvoice(true); resetNewInvoice(); }}
+              className="mt-4 bg-primary hover:bg-primary-dark text-white px-5 py-2.5 rounded-full text-xs font-bold"
+            >
+              Crear primera factura
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Invoice List */}
+      {filteredInvoices.length > 0 && (
+        <div className="grid gap-3">
+          {filteredInvoices.map(inv => (
+            <div
+              key={inv.id}
+              onClick={() => setSelectedInvoice(selectedInvoice?.id === inv.id ? null : inv)}
+              className={`bg-surface-container-low rounded-2xl p-4 border border-outline-variant/20 cursor-pointer transition-all hover:shadow-sm ${
+                selectedInvoice?.id === inv.id ? "ring-1 ring-primary/30" : ""
+              }`}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span className="material-symbols-outlined text-lg text-on-surface">description</span>
+                  <div>
+                    <div className="font-bold text-sm text-on-surface">{inv.name || `#${inv.id}`}</div>
+                    <div className="text-xs text-on-surface-variant">{inv.partnerName}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 text-right">
+                  <div className="text-xs text-on-surface-variant">{formatDate(inv.invoiceDate)}</div>
+                  <div className="font-bold text-sm">{inv.amountTotal.toFixed(2)}€</div>
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${INVOICE_STATE_COLORS[inv.state]}`}>
+                    {INVOICE_STATE_LABELS[inv.state]}
+                  </span>
+                </div>
+              </div>
+
+              {/* Detail expand */}
+              {selectedInvoice?.id === inv.id && (
+                <div className="mt-3 pt-3 border-t border-outline-variant/20">
+                  <div className="grid grid-cols-3 gap-3 mb-3 text-xs">
+                    <div>
+                      <span className="text-on-surface-variant block">Base Imponible</span>
+                      <span className="font-semibold">{inv.amountUntaxed.toFixed(2)}€</span>
+                    </div>
+                    <div>
+                      <span className="text-on-surface-variant block">IVA (21%)</span>
+                      <span className="font-semibold">{inv.amountTax.toFixed(2)}€</span>
+                    </div>
+                    <div>
+                      <span className="text-on-surface-variant block">Total</span>
+                      <span className="font-semibold">{inv.amountTotal.toFixed(2)}€</span>
+                    </div>
+                  </div>
+                  <div className="text-xs text-on-surface-variant">
+                    Cliente: {inv.partnerName} · {inv.invoiceLineIds.length} línea(s)
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Total summary */}
+      {invoices.length > 0 && (
+        <div className="bg-surface-container-low rounded-2xl p-4 border border-outline-variant/20 mt-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-lg text-primary">analytics</span>
+              <span className="text-sm font-bold text-on-surface">Total facturado</span>
+            </div>
+            <div className="text-right">
+              <div className="text-xs text-on-surface-variant">Base: {invoices.reduce((s, i) => s + (i.state !== "cancel" ? i.amountUntaxed : 0), 0).toFixed(2)}€</div>
+              <div className="font-bold text-lg">
+                {invoices.reduce((s, i) => s + (i.state !== "cancel" ? i.amountTotal : 0), 0).toFixed(2)}€
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Invoice Modal */}
+      {showNewInvoice && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-surface-container-low rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6">
+            {/* Step indicator */}
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold">Nueva Factura</h3>
+              <button
+                onClick={() => { setShowNewInvoice(false); resetNewInvoice(); }}
+                className="p-2 hover:bg-surface-container rounded-full cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <div className="flex gap-2 mb-4">
+              {[1, 2, 3].map(step => (
+                <div
+                  key={step}
+                  className={`px-3 py-1 rounded-full text-xs font-bold ${
+                    newInvoiceStep === step ? "bg-primary text-white" : "bg-surface-container-low text-on-surface-variant"
+                  }`}
+                >
+                  {step === 1 ? "Cliente" : step === 2 ? "Citas" : "Confirmar"}
+                </div>
+              ))}
+            </div>
+
+            {/* Step 1: Select Client */}
+            {newInvoiceStep === 1 && (
+              <div className="space-y-3">
+                <label className="text-xs font-bold text-on-surface block mb-1">Seleccionar cliente</label>
+                <select
+                  value={selectedClientId}
+                  onChange={e => setSelectedClientId(e.target.value)}
+                  className="w-full bg-surface-container-low border border-outline-variant/40 rounded-xl px-3 py-2.5 text-sm"
+                >
+                  <option value="">-- Seleccionar cliente --</option>
+                  {owners.filter(o => o.archivado !== true).map(o => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+                <div className="flex justify-end gap-2 mt-4">
+                  <button
+                    onClick={() => { setShowNewInvoice(false); resetNewInvoice(); }}
+                    className="px-4 py-2 rounded-full text-xs border border-outline-variant/40"
+                  >Cancelar</button>
+                  <button
+                    disabled={!selectedClientId}
+                    onClick={() => setNewInvoiceStep(2)}
+                    className={`px-5 py-2.5 rounded-full text-xs font-bold ${selectedClientId ? "bg-primary text-white" : "bg-outline/20 text-outline"}`}
+                  >Continuar</button>
+                </div>
+              </div>
+            )}
+
+            {/* Step 2: Select Appointments */}
+            {newInvoiceStep === 2 && (
+              <div className="space-y-3">
+                <p className="text-xs text-on-surface-variant mb-2">
+                  Citas finalizadas de <b>{getClientName(selectedClientId)}</b>:
+                </p>
+                {getClientAppointments().length === 0 && (
+                  <div className="text-center py-6 text-on-surface-variant text-sm">
+                    No hay citas finalizadas para este cliente.
+                  </div>
+                )}
+                {getClientAppointments().map(appt => {
+                  const { total, lines } = calculateAppointmentPrice(appt, odooServicios);
+                  return (
+                    <label
+                      key={appt.id}
+                      className={`flex items-center gap-3 p-3 rounded-xl border border-outline-variant/20 cursor-pointer transition-all ${
+                        selectedApptIds.includes(appt.id) ? "bg-primary/10 ring-1 ring-primary/30" : "bg-surface-container-low"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedApptIds.includes(appt.id)}
+                        onChange={e => {
+                          if (e.target.checked) {
+                            setSelectedApptIds([...selectedApptIds, appt.id]);
+                          } else {
+                            setSelectedApptIds(selectedApptIds.filter(id => id !== appt.id));
+                          }
+                        }}
+                        className="accent-primary"
+                      />
+                      <div className="flex-1">
+                        <div className="text-xs font-bold">{appt.dogName} · {appt.service}</div>
+                        <div className="text-xs text-on-surface-variant">{appt.date} {appt.rawTime} · {appt.duracionTotalMin || "?"}min</div>
+                      </div>
+                      <div className="text-right text-xs font-bold">{total.toFixed(2)}€</div>
+                    </label>
+                  );
+                })}
+                <div className="flex justify-end gap-2 mt-4">
+                  <button
+                    onClick={() => setNewInvoiceStep(1)}
+                    className="px-4 py-2 rounded-full text-xs border border-outline-variant/40"
+                  >Atrás</button>
+                  <button
+                    disabled={selectedApptIds.length === 0}
+                    onClick={() => setNewInvoiceStep(3)}
+                    className={`px-5 py-2.5 rounded-full text-xs font-bold ${selectedApptIds.length > 0 ? "bg-primary text-white" : "bg-outline/20 text-outline"}`}
+                  >Continuar ({selectedApptIds.length})</button>
+                </div>
+              </div>
+            )}
+
+            {/* Step 3: Confirm */}
+            {newInvoiceStep === 3 && (
+              <div className="space-y-3">
+                <div className="bg-surface-container rounded-xl p-3 border border-outline-variant/20">
+                  <div className="text-xs font-bold mb-2">Cliente: {getClientName(selectedClientId)}</div>
+                  <div className="text-xs text-on-surface-variant mb-3">Fecha: {new Date().toISOString().slice(0, 10)}</div>
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-on-surface-variant border-b border-outline-variant/20">
+                        <th className="text-left py-1">Concepto</th>
+                        <th className="text-right py-1">Importe</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(() => {
+                        const allLines: { name: string; price_unit: number }[] = [];
+                        const appts = appointments.filter(a => selectedApptIds.includes(a.id));
+                        for (const appt of appts) {
+                          const { lines } = calculateAppointmentPrice(appt, odooServicios);
+                          allLines.push(...lines);
+                        }
+                        return allLines.filter(l => l.price_unit > 0).map(line => (
+                          <tr key={line.name} className="border-b border-outline-variant/10">
+                            <td className="py-1">{line.name}</td>
+                            <td className="text-right py-1 font-semibold">{line.price_unit.toFixed(2)}€</td>
+                          </tr>
+                        ));
+                      })()}
+                    </tbody>
+                    <tfoot>
+                      {(() => {
+                        const allLines: { name: string; price_unit: number }[] = [];
+                        const appts = appointments.filter(a => selectedApptIds.includes(a.id));
+                        for (const appt of appts) {
+                          const { lines } = calculateAppointmentPrice(appt, odooServicios);
+                          allLines.push(...lines);
+                        }
+                        const total = allLines.filter(l => l.price_unit > 0).reduce((s, l) => s + l.price_unit, 0);
+                        return (
+                          <>
+                            <tr className="border-b border-outline-variant/10">
+                              <td className="py-1">Base Imponible</td>
+                              <td className="text-right py-1">{total.toFixed(2)}€</td>
+                            </tr>
+                            <tr className="border-b border-outline-variant/10">
+                              <td className="py-1">IVA 21%</td>
+                              <td className="text-right py-1">{(total * 0.21).toFixed(2)}€</td>
+                            </tr>
+                            <tr className="font-bold">
+                              <td className="py-1">Total</td>
+                              <td className="text-right py-1">{(total * 1.21).toFixed(2)}€</td>
+                            </tr>
+                          </>
+                        );
+                      })()}
+                    </tfoot>
+                  </table>
+                </div>
+                <div className="flex justify-end gap-2 mt-4">
+                  <button
+                    onClick={() => setNewInvoiceStep(2)}
+                    className="px-4 py-2 rounded-full text-xs border border-outline-variant/40"
+                  >Atrás</button>
+                  <button
+                    onClick={handleCreateInvoice}
+                    disabled={loading}
+                    className={`px-5 py-2.5 rounded-full text-xs font-bold ${loading ? "bg-outline/20 text-outline" : "bg-primary text-white"}`}
+                  >
+                    {loading ? "Creando..." : "Confirmar y crear factura"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

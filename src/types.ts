@@ -358,3 +358,25 @@ export interface Product {
   description?: string;
 }
 
+export type InvoiceState = "draft" | "posted" | "paid" | "cancel";
+
+export interface InvoiceLine {
+  name: string;
+  quantity: number;
+  price_unit: number;
+  price_subtotal: number;
+}
+
+export interface Invoice {
+  id: string;
+  name: string;
+  partnerId: string;
+  partnerName: string;
+  invoiceDate: string;
+  amountUntaxed: number;
+  amountTax: number;
+  amountTotal: number;
+  state: InvoiceState;
+  invoiceLineIds: number[];
+}
+
