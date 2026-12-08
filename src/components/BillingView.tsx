@@ -216,8 +216,9 @@ export function BillingView({
   const getClientAppointments = () => {
     const client = owners.find(o => String(o.id) === selectedClientId);
     if (!client) return [];
+    const clientName = client.name.toLowerCase().trim();
     return appointments.filter(a =>
-      String(a.ownerId) === String(client.id) && a.status === "Finalizada"
+      a.ownerName && a.ownerName.toLowerCase().trim() === clientName && a.status === "Finalizada"
     );
   };
 
