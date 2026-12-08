@@ -355,6 +355,8 @@ export function ClientDetailView({
     phone: "",
     phone2: "",
     phone2Label: "Móvil",
+    nif: "",
+    street: "",
     city: "",
     zipCode: "",
     instagram: "",
@@ -654,6 +656,8 @@ export function ClientDetailView({
       phone: "",
       phone2: "",
       phone2Label: "Móvil",
+      nif: "",
+      street: "",
       city: "",
       zipCode: "",
       instagram: "",
@@ -673,6 +677,8 @@ export function ClientDetailView({
       phone: currentOwner.phone,
       phone2: currentOwner.phone2 || "",
       phone2Label: currentOwner.phone2Label || "Móvil",
+      nif: currentOwner.nif || "",
+      street: currentOwner.street || "",
       city: currentOwner.city || "",
       zipCode: currentOwner.zipCode || "",
       instagram: currentOwner.instagram || "",
@@ -692,6 +698,9 @@ export function ClientDetailView({
 
     const fullName = `${ownerForm.firstName.trim()} ${ownerForm.lastName.trim()}`.trim();
 
+    const nifVal = ownerForm.nif.trim();
+    const streetVal = ownerForm.street.trim();
+
     if (ownerModalMode === "create") {
       const generatedId = `owner_${Date.now()}`;
       const newOwner: Owner = {
@@ -703,6 +712,8 @@ export function ClientDetailView({
         phone: ownerForm.phone.trim(),
         phone2: ownerForm.phone2.trim(),
         phone2Label: ownerForm.phone2Label,
+        nif: nifVal || undefined,
+        street: streetVal || undefined,
         city: ownerForm.city.trim(),
         zipCode: ownerForm.zipCode.trim(),
         instagram: ownerForm.instagram.trim(),
@@ -726,6 +737,8 @@ export function ClientDetailView({
         phone: ownerForm.phone.trim(),
         phone2: ownerForm.phone2.trim(),
         phone2Label: ownerForm.phone2Label,
+        nif: nifVal || undefined,
+        street: streetVal || undefined,
         city: ownerForm.city.trim(),
         zipCode: ownerForm.zipCode.trim(),
         instagram: ownerForm.instagram.trim(),
@@ -1597,6 +1610,29 @@ export function ClientDetailView({
                     placeholder="Ej: +34 912345678"
                     value={ownerForm.phone2}
                     onChange={(e) => setOwnerForm({ ...ownerForm, phone2: e.target.value })}
+                    className="w-full px-4 py-2 text-xs border border-outline-variant/40 rounded-full focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-primary">NIF / CIF</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: 12345678Z"
+                    value={ownerForm.nif}
+                    onChange={(e) => setOwnerForm({ ...ownerForm, nif: e.target.value })}
+                    className="w-full px-4 py-2 text-xs border border-outline-variant/40 rounded-full focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-primary">Dirección</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: Calle Mayor 12"
+                    value={ownerForm.street}
+                    onChange={(e) => setOwnerForm({ ...ownerForm, street: e.target.value })}
                     className="w-full px-4 py-2 text-xs border border-outline-variant/40 rounded-full focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                   />
                 </div>

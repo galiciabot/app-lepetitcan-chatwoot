@@ -69,6 +69,7 @@ export interface RawPartner {
   mobile?: string | false;
   parent_id?: number | false | [number, string];
   is_company?: boolean;
+  vat?: string | false;
   street?: string | false;
   city?: string | false;
   zip?: string | false;
@@ -88,6 +89,7 @@ export async function createContact(data: {
   email?: string;
   phone?: string;
   mobile?: string;
+  vat?: string;
   street?: string;
   city?: string;
   zip?: string;
@@ -105,6 +107,7 @@ export async function updateContact(id: number | string, data: {
   email?: string;
   phone?: string;
   mobile?: string;
+  vat?: string;
   street?: string;
   city?: string;
   zip?: string;
@@ -686,6 +689,8 @@ export function partnerToOwner(raw: RawPartner): Owner {
     contact: raw.email || "",
     phone: raw.phone || "",
     phone2: raw.mobile || undefined,
+    nif: raw.vat || undefined,
+    street: raw.street || undefined,
     city: raw.city || undefined,
     zipCode: raw.zip || undefined,
     since: "",

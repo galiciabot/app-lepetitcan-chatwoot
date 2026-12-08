@@ -45,7 +45,7 @@ export function BillingView({
   const [ownerSearch, setOwnerSearch] = useState("");
   const [ownerSearchOpen, setOwnerSearchOpen] = useState(false);
   const [newOwnerOpen, setNewOwnerOpen] = useState(false);
-  const [newOwnerForm, setNewOwnerForm] = useState({ name: "", phone: "", email: "", city: "", zip: "" });
+  const [newOwnerForm, setNewOwnerForm] = useState({ name: "", phone: "", email: "", nif: "", street: "", city: "", zip: "" });
   const [savingOwner, setSavingOwner] = useState(false);
   const [ownerFormError, setOwnerFormError] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -131,13 +131,15 @@ export function BillingView({
         name,
         phone,
         email: newOwnerForm.email.trim() || undefined,
+        vat: newOwnerForm.nif.trim() || undefined,
+        street: newOwnerForm.street.trim() || undefined,
         city: newOwnerForm.city.trim() || undefined,
         zip: newOwnerForm.zip.trim() || undefined,
       });
       if (result && result.id) {
-        selectClient({ id: String(result.id), name, phone, contact: newOwnerForm.email || "", city: newOwnerForm.city, zipCode: newOwnerForm.zip, pets: [], since: "", avatar: "" });
+        selectClient({ id: String(result.id), name, phone, contact: newOwnerForm.email || "", nif: newOwnerForm.nif || undefined, street: newOwnerForm.street || undefined, city: newOwnerForm.city, zipCode: newOwnerForm.zip, pets: [], since: "", avatar: "" });
         setNewOwnerOpen(false);
-        setNewOwnerForm({ name: "", phone: "", email: "", city: "", zip: "" });
+        setNewOwnerForm({ name: "", phone: "", email: "", nif: "", street: "", city: "", zip: "" });
         setOwnerFormError(null);
         setNewInvoiceStep(2);
       } else {
@@ -402,7 +404,7 @@ export function BillingView({
                     </div>
                   </div>
                   <div className="text-xs text-on-surface-variant">
-                    Cliente: {inv.partnerName} · {inv.invoiceLineIds.length} línea(s)
+                    {(() => { const o = owners.find(x => String(x.id) === String(inv.partnerId)); return `${inv.partnerName}${o?.nif ? ` · NIF: ${o.nif}` : ""}`; })()}
                   </div>
                   {inv.state === "draft" && (
                     <div className="flex justify-end gap-2 mt-2">
@@ -695,6 +697,16 @@ export function BillingView({
               <div className="space-y-1">
                 <label className="text-xs font-bold text-on-surface pl-1 block">Email</label>
                 <input value={newOwnerForm.email} onChange={e => setNewOwnerForm(f => ({ ...f, email: e.target.value }))} placeholder="cliente@correo.com" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-on-surface pl-1 block">NIF / CIF</label>
+                  <input value={newOwnerForm.nif} onChange={e => setNewOwnerForm(f => ({ ...f, nif: e.target.value }))} placeholder="Ej. 12345678Z" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-on-surface pl-1 block">Dirección</label>
+                  <input value={newOwnerForm.street} onChange={e => setNewOwnerForm(f => ({ ...f, street: e.target.value }))} placeholder="Ej. Calle Mayor 12" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">

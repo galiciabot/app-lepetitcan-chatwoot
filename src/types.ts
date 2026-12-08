@@ -323,6 +323,8 @@ export interface Owner {
   phone: string;
   phone2?: string;
   phone2Label?: string;
+  nif?: string;
+  street?: string;
   city?: string;
   zipCode?: string;
   instagram?: string;

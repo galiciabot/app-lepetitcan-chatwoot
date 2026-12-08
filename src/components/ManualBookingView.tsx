@@ -71,7 +71,7 @@ export function ManualBookingView({
 
   // Nueva entidad: cliente
   const [newOwnerOpen, setNewOwnerOpen] = useState(false);
-  const [newOwnerForm, setNewOwnerForm] = useState({ name: "", phone: "", email: "", city: "", zip: "" });
+  const [newOwnerForm, setNewOwnerForm] = useState({ name: "", phone: "", email: "", nif: "", street: "", city: "", zip: "" });
   const [savingOwner, setSavingOwner] = useState(false);
   const [ownerFormError, setOwnerFormError] = useState<string | null>(null);
 
@@ -165,6 +165,8 @@ export function ManualBookingView({
         name: newOwnerForm.name.trim(),
         phone: newOwnerForm.phone.trim(),
         email: newOwnerForm.email.trim(),
+        vat: newOwnerForm.nif.trim() || undefined,
+        street: newOwnerForm.street.trim() || undefined,
         city: newOwnerForm.city.trim(),
         zip: newOwnerForm.zip.trim(),
         image: "",
@@ -186,7 +188,7 @@ export function ManualBookingView({
       setSelectedPet(null);
       setOwnerSearchOpen(false);
       setNewOwnerOpen(false);
-      setNewOwnerForm({ name: "", phone: "", email: "", city: "", zip: "" });
+      setNewOwnerForm({ name: "", phone: "", email: "", nif: "", street: "", city: "", zip: "" });
       onDataChanged?.();
     } catch {
       setOwnerFormError("Error al crear el cliente.");
@@ -733,6 +735,16 @@ export function ManualBookingView({
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-on-surface pl-1 block">Email</label>
                 <input value={newOwnerForm.email} onChange={(e) => setNewOwnerForm((f) => ({ ...f, email: e.target.value }))} placeholder="cliente@dominio.com" className="w-full px-4 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-on-surface pl-1 block">NIF / CIF</label>
+                  <input value={newOwnerForm.nif} onChange={(e) => setNewOwnerForm((f) => ({ ...f, nif: e.target.value }))} placeholder="Ej. 12345678Z" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-on-surface pl-1 block">Dirección</label>
+                  <input value={newOwnerForm.street} onChange={(e) => setNewOwnerForm((f) => ({ ...f, street: e.target.value }))} placeholder="Ej. Calle Mayor 12" className="w-full px-3 py-2 border border-outline-variant rounded-full text-xs text-on-surface focus:outline-none focus:border-primary" />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">

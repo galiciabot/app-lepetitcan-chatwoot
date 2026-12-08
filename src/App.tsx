@@ -1899,6 +1899,8 @@ export default function App() {
         email: owner.contact || "",
         phone: owner.phone || "",
         mobile: owner.phone2 || "",
+        vat: owner.nif || undefined,
+        street: owner.street || undefined,
         city: owner.city || "",
         zip: owner.zipCode || "",
         image: odooService.dataUrlToBase64(owner.avatar),
