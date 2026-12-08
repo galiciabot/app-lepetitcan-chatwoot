@@ -411,7 +411,7 @@ export function BillingView({
 
       {showNewInvoice && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4" onClick={() => { setShowNewInvoice(false); resetNewInvoice(); }}>
-          <div className="bg-white rounded-3xl shadow-xl w-full max-w-6xl max-h-[95vh] overflow-y-auto p-6 md:p-8" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-5xl min-h-[28rem] max-h-[95vh] overflow-y-auto p-6 md:p-8" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-bold text-on-surface">Nueva Factura</h3>
               <button
