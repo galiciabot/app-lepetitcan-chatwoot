@@ -48,17 +48,19 @@ export function BillingView({
   const [newOwnerForm, setNewOwnerForm] = useState({ name: "", phone: "", email: "", city: "", zip: "" });
   const [savingOwner, setSavingOwner] = useState(false);
   const [ownerFormError, setOwnerFormError] = useState<string | null>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const showToast = (msg: string) => {
     setNotification(msg);
     setTimeout(() => setNotification(null), 4000);
   };
 
-  if (typeof window !== "undefined" && invoices.length === 0 && !loading) {
+  if (typeof window !== "undefined" && !hasLoaded && !loading) {
     loadInvoices();
   }
 
-  async function loadInvoices() {
+  async function loadInvoices(reset?: boolean) {
+    if (reset) setHasLoaded(false);
     setLoading(true);
     try {
       const list = await getInvoices();
@@ -67,6 +69,7 @@ export function BillingView({
       setInvoices([]);
     }
     setLoading(false);
+    setHasLoaded(true);
   }
 
   const filteredInvoices = filterState === "todas"
@@ -279,11 +282,11 @@ export function BillingView({
             <span className="material-symbols-outlined text-lg">arrow_back</span>
           </button>
           <span className="material-symbols-outlined text-2xl text-primary">receipt</span>
-          <h2 className="text-xl font-extrabold text-on-surface">Facturación</h2>
+          <h2 className="font-serif text-3xl md:text-5xl text-primary font-bold">Facturación</h2>
         </div>
         <div className="flex items-center gap-3">
           <button
-            onClick={loadInvoices}
+            onClick={() => loadInvoices(true)}
             className="p-2 hover:bg-surface-container rounded-full transition-colors cursor-pointer"
             title="Refrescar"
           >
@@ -317,11 +320,11 @@ export function BillingView({
         ))}
       </div>
 
-      {loading && invoices.length === 0 && (
+      {loading && !hasLoaded && (
         <div className="text-center py-8 text-on-surface-variant">Cargando facturas...</div>
       )}
 
-      {!loading && filteredInvoices.length === 0 && (
+      {hasLoaded && filteredInvoices.length === 0 && (
         <div className="text-center py-12">
           <span className="material-symbols-outlined text-4xl text-outline block mb-4">receipt</span>
           <p className="text-on-surface-variant text-sm">No hay facturas en esta categoría.</p>
@@ -408,7 +411,7 @@ export function BillingView({
 
       {showNewInvoice && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4" onClick={() => { setShowNewInvoice(false); resetNewInvoice(); }}>
-          <div className="bg-white rounded-3xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-xl max-h-[95vh] overflow-y-auto p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-bold text-on-surface">Nueva Factura</h3>
               <button
@@ -519,9 +522,9 @@ export function BillingView({
                   Citas finalizadas de <b>{getClientName(selectedClientId)}</b>:
                 </p>
                 {getClientAppointments().length === 0 && (
-                  <div className="text-center py-8 text-on-surface-variant text-sm">
-                    <span className="material-symbols-outlined text-2xl text-outline block mb-2">calendar_month</span>
-                    Este cliente no tiene citas finalizadas.
+                  <div className="flex items-center justify-center gap-3 py-6 text-on-surface-variant text-sm">
+                    <span className="material-symbols-outlined text-lg text-outline">calendar_month</span>
+                    <span>Este cliente no tiene citas finalizadas.</span>
                   </div>
                 )}
                 {getClientAppointments().map(appt => {
