@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { ClientProfile, Owner, Pet, Appointment, VisitHistory } from "../types";
+import { ClientProfile, Owner, Pet, Appointment, VisitHistory, Invoice } from "../types";
+import { getInvoices } from "../services/odooService";
 import { SPANISH_DOG_BREEDS, BEHAVIOR_PRESETS } from "../constants/petOptions";
 
 const PRESET_OWNER_AVATARS = [
@@ -319,6 +320,16 @@ export function ClientDetailView({
   const ACTUAL_OWNERS = owners || [];
   const [selectedOwnerId, setSelectedOwnerId] = useState<string>(() => initialOwnerId || ACTUAL_OWNERS[0]?.id || "");
   const [selectedPetId, setSelectedPetId] = useState<string>(() => initialPetId || ACTUAL_OWNERS[0]?.pets?.[0]?.id || "");
+  const [invoiceList, setInvoiceList] = useState<Invoice[]>([]);
+  const [invoiceLoaded, setInvoiceLoaded] = useState(false);
+
+  // Lazy-load invoices
+  if (!invoiceLoaded && typeof window !== "undefined") {
+    setInvoiceLoaded(true);
+    getInvoices().then(list => {
+      if (Array.isArray(list)) setInvoiceList(list);
+    }).catch(() => {});
+  }
 
   // Keep selected state in sync with props changes (e.g. from appointment click)
   useEffect(() => {
@@ -1483,6 +1494,31 @@ export function ClientDetailView({
 
                 </section>
               ) : null}
+
+              {/* Invoice history */}
+              {currentOwner && invoiceList.length > 0 && (
+                <div className="border-b border-outline-variant/20 pb-3 mt-3">
+                  <h4 className="font-serif text-lg font-bold text-primary">Facturas</h4>
+                  {(() => {
+                    const ownerInvoices = invoiceList.filter(inv => String(inv.partnerId) === String(currentOwner.id));
+                    return ownerInvoices.length > 0 ? ownerInvoices.map(inv => (
+                      <div key={inv.id} className="flex items-center justify-between py-1.5 px-2 text-xs border-b border-outline-variant/10">
+                        <div>
+                          <span className="font-semibold">{inv.name || `#${inv.id}`}</span>
+                          <span className="text-outline ml-2">{inv.invoiceDate}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold">{inv.amountTotal.toFixed(2)}€</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] border ${inv.state === "posted" ? "text-primary bg-primary/10 border-primary" : inv.state === "paid" ? "text-secondary bg-secondary/10 border-secondary" : "text-warm-terracotta bg-warm-terracotta/10 border-warm-terracotta"}`}>
+                            {inv.state === "posted" ? "Validada" : inv.state === "paid" ? "Pagada" : "Borrador"}
+                          </span>
+                        </div>
+                      </div>
+                    )) : <p className="text-xs text-outline italic py-2 pl-1">Sin facturas registradas.</p>;
+                  })()}
+                </div>
+              )}
+
             </>
           ) : (
             <div className="bg-white rounded-[2.5rem] p-12 border border-outline-variant/30 text-center space-y-3 shadow-xs">
