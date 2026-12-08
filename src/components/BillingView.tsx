@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Invoice, InvoiceState, Appointment, OdooService, Owner, UserRole, Pet } from "../types";
-import { getInvoices, createInvoice, calculateAppointmentPrice, createContact } from "../services/odooService";
+import { getInvoices, createInvoice, updateInvoiceState, calculateAppointmentPrice, createContact } from "../services/odooService";
 
 const INVOICE_STATE_LABELS: Record<InvoiceState, string> = {
   draft: "Borrador",
@@ -76,6 +76,12 @@ export function BillingView({
     ? invoices
     : invoices.filter(i => i.state === filterState);
 
+  const ownerApptCounts = new Map<string, number>();
+  for (const a of appointments) {
+    const id = String(a.ownerId);
+    if (id) ownerApptCounts.set(id, (ownerApptCounts.get(id) || 0) + 1);
+  }
+
   const filteredOwners = owners
     .filter(o => o.archivado !== true && o.name && o.name !== "My Company")
     .filter(o => {
@@ -87,6 +93,7 @@ export function BillingView({
       if (o.pets?.filter(p => p.name.toLowerCase().includes(q)).length > 0) return true;
       return false;
     })
+    .sort((a, b) => (ownerApptCounts.get(b.id) || 0) - (ownerApptCounts.get(a.id) || 0))
     .slice(0, 50);
 
   function resetNewInvoice() {
@@ -181,6 +188,18 @@ export function BillingView({
       loadInvoices();
     } catch (e: any) {
       showToast(`Error al crear factura: ${e.message || "error"}`);
+    }
+    setLoading(false);
+  }
+
+  async function handleValidateInvoice(id: string) {
+    setLoading(true);
+    try {
+      await updateInvoiceState(id, "posted");
+      showToast("Factura validada correctamente.");
+      loadInvoices(true);
+    } catch (e: any) {
+      showToast(`Error al validar: ${e.message || "error"}`);
     }
     setLoading(false);
   }
@@ -385,6 +404,22 @@ export function BillingView({
                   <div className="text-xs text-on-surface-variant">
                     Cliente: {inv.partnerName} · {inv.invoiceLineIds.length} línea(s)
                   </div>
+                  {inv.state === "draft" && (
+                    <div className="flex justify-end gap-2 mt-2">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleValidateInvoice(inv.id); }}
+                        disabled={loading}
+                        className="px-4 py-1.5 rounded-full text-xs font-bold bg-primary text-white"
+                      >
+                        {loading ? "Validando…" : "✓ Validar factura"}
+                      </button>
+                    </div>
+                  )}
+                  {inv.state === "posted" && (
+                    <div className="text-xs text-on-surface-variant mt-2 text-center">
+                      Factura validada — lista para enviar al cliente.
+                    </div>
+                  )}
                 </div>
               )}
             </div>

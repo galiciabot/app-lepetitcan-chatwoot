@@ -585,6 +585,10 @@ export async function publicBooking(data: PublicBookingPayload): Promise<{ id?: 
 
 // ========== INVOICES ==========
 
+export async function updateInvoiceState(id: number | string, state: string): Promise<any> {
+  return post<any>("/update-invoice-state", { id: Number(id), state });
+}
+
 export async function getInvoices(): Promise<Invoice[]> {
   return get<Invoice[]>("/get-invoices");
 }
